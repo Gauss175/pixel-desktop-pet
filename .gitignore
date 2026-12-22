@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Build outputs / packaging caches
+dist/
+build/pyinstaller/
+build/tmp/
+build/rtmp/
+build/rtmp2/
+build/sdist/
+build/tools/
+build/wheels/
+
+# Local runtime data
+error.log
+selftest.txt
+smoke.log
+settings.json
+*.log
+
+# Local screenshots & scratch files
+screen_test.png
+preview_stack.png
+build/*.png
+!build/icon.ico
+!docs/preview.png
+build/desktop_*.png
+build/desktop_shot*.png
+build/exe_shot*.png
+build/shot_*.png
+build/edge_*.png
+build/crop_*.png
+build/pw.png
+build/actions_sheet*.png
+
+# Local dev scratch
+build/prof_*.py
+build/snap.py
+build/probe_poses.js
+build/fetch_wheels.py
+PixelPetC.spec
+PixelPetD.spec
+
+# Local auth scratch
+.git_token
+.device_flow.json
+.poll_device.py

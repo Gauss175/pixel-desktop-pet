@@ -1,0 +1,228 @@
+# Pixel Desktop Pet 桌面像素宠物
+
+[English](#english) | [中文](#中文)
+
+![preview](docs/preview.png)
+
+**Pixel Desktop Pet** 是 DSH 插件 **Pixel Companion（像素伴侣）** 的 Windows 独立桌面版：把 Clawd、猫、龙、鲸鱼以及三只迷你螃蟹（cowboy / shades / wizard）变成一群自由行走、始终置顶的透明像素宠物，它们会在屏幕底部散步、互相碰撞、叠罗汉、被拎起来扔出去，还会自己做各种随机表演。
+
+> 本项目是基于 **CryingCamel/Pixel-Companion** 的二次开发。Pixel Companion 又改编自 **RMvdesi/obsidian-prism**。完整来源、许可证与署名请见[许可证与来源](#许可证与来源) 一节。
+
+---
+
+## 中文
+
+### 软件说明
+
+- 7 种宠物：主宠物 `clawd`、`cat`、`dragon`、`whale`，迷你宠物 `cowboy`、`shades`、`wizard`。
+- 透明、鼠标可穿透的置顶覆盖层（Windows 11 上会去除 1px 的 DWM 边框），只有宠物本体响应鼠标。
+- 2D 小物理世界：重力、按显示器工作区落地的地面、边缘反弹；宠物之间碰撞带质量权重、反冲小跳与表情/特效。
+- **叠放**：宠物落到另一只头上会叠上去并跟随底座移动；堆叠可任意层；上方的重量会把下方宠物压扁（阻尼弹簧 squash）；叠在头上的宠物停几秒（4–8 秒）后会自己跳开。
+- **拖拽 / 投掷**：按住拖动可以拎起宠物（悬挂姿势），松手带速度扔出；快速甩动撞到别的宠物会把它撞飞并进入眩晕（扁平、星星环绕），头上的乘客也会被甩落；从高处落到别的宠物上会把下面的宠物压扁。
+- **随机表演**：空闲时宠物会随机做出和聊天宠物一致的动作，如原地跳（spinHop）、举荧光棒哼唱、唱歌、摇摆、挥手、伸懒腰、打哈欠、生气/生闷气、敬礼、理毛、深夜小酌、咖啡/甜甜圈零食、探头、担忧、歪头、惊讶、平衡、搬运、吃东西、猫咪伸懒腰等，并伴随漂浮特效（音符/爱心/星星/青筋等）。
+- **随机跳到邻居身上**：同一地面上近距离的宠物偶尔（约 16% 的随机动作机会）会跳上另一只的肩膀，落上去时轻轻压扁一下。
+- **AI**：空闲、散步（65% 概率朝另一只走以引发碰撞）、跳跃、表情；约 12 秒后会睡着；被拖动、碰撞或撞飞会打断当前动作。
+- **菜单**：右键宠物或托盘图标：`宠物选择`（勾选启用的宠物，保存在 `settings.json`，默认 7 只全开）、`全部唤醒`、`来点碰撞！`、`退出`。
+- 单实例运行；空闲 CPU 约 1%；无网络请求，无数据收集；运行时数据只写入 `%LOCALAPPDATA%\PixelDesktopPet\`（`settings.json`、`error.log`）。
+- 仅支持 Windows（使用 Win32 扩展样式实现点击穿透与光标轮询）。
+
+### 运行
+
+**方式一：直接运行单文件 exe（无需安装 Python）**
+
+从 Releases 下载 `PixelPet.exe` 并双击运行。它是自包含的（Qt 与精灵图已打包），启动时会解包到 `%TEMP%`；同时只会运行一个实例。若从网络下载后被 SmartScreen 提示"Windows 已保护你的电脑"，右键 exe → 属性 → 勾选**解除锁定** → 确定，或在 PowerShell 执行 `Unblock-File PixelPet.exe`。
+
+**方式二：从源码运行**（需要 Python 3.10+ 与 PySide6）
+
+```bash
+pip install PySide6
+python pet.py          # 或双击 run.bat（使用 pythonw，无控制台窗口）
+```
+
+`run.bat` 使用 `pythonw.exe`，不留下控制台窗口。程序没有主窗口：宠物画在透明点击穿透覆盖层上。退出请**右键任意宠物 → 退出**，或托盘图标 → 退出。
+
+### 操作
+
+- **单击宠物**（按下并原地松开）：摸摸它，出现开心反应与爱心；不会拎起，也不会撞到旁边宠物。并排站立的宠物会选中指针真正落在其身体上的那只。
+- **按住左键拖动宠物**（移动超过几像素才算拖拽）：拎起（悬挂姿势），会随你的移动摆动；松手可抛出，落地有压扁与弹跳。用力/突然甩动撞到另一只宠物会把它**撞飞**（力度随拖动速度和加速度增大），并让它**眩晕**（扁平、星星绕圈）一两秒，它头上的宠物也会被甩下。拖走叠在别的宠物上的那只时会干净地分离。从高处落下会按质量把下面的宠物压扁。
+- **右键宠物**：菜单如上；托盘图标有相同菜单，即使一只宠物都没启用也可以切换。
+- 空白桌面区域保持点击穿透。
+
+### 物理 / 行为
+
+所有宠物运行在 `pet.py` 的小型 2D 物理世界（`step()`）中：
+
+- 重力 + 每个显示器工作区底部的地面；碰到屏幕边缘反弹；
+- 宠物间碰撞：AABB 重叠按质量加权交换冲量，带反冲小跳、反应姿势（`pet` / `happy`）以及接触点的火花/惊叹/爱心/音符特效；
+- 叠放：落到另一只头上即停留并随底座移动；可拖走、被侧面碰撞撞落，或底座走开；堆叠深度任意；点击重叠区域总是选中堆叠最上面的那只；每只宠物的 **squash** 是阻尼弹簧——撞击与上方重量会把它明显压扁，然后弹回；
+- 投掷：松手保留拖动速度（有上限），之后由重力与碰撞接管；
+- 随机表演与睡眠、随机跳上邻居（见上）；
+- 叠放不会一直冻结：乘客 4–8 秒后自己跳下来，底座照常散步、表演、被撞。
+
+精灵帧来自原始 Pixel Companion rig：`build/rig-extract.js` 抽取自已安装的 `dsh-pixel-companion` 包（未修改的 rig 模块），`build/gen_assets.js` 用无依赖的 PNG 编码器把每个姿势渲染到 `assets/*.png`。使用的姿势包括：idle、walk、happy、pet、sleep、dangle、spinHop、squash、flat，以及随机表演姿势 wave、yawn、stretch、cheerSticks、rickroll、angry、sulk、jiggle、salute、groom、nightSip、feedCoffee、feedDonut、peek、worry、tilt、wow、balance、carry、eat、eatFish、catStretch。
+
+### 文件结构
+
+| 路径 | 说明 |
+| --- | --- |
+| `pet.py` | 全部应用逻辑：资源加载、物理世界、AI、Qt 透明覆盖层与托盘 |
+| `assets/` | 生成的精灵 PNG 与 `meta.json` |
+| `run.bat` | 双击启动（pythonw，无控制台） |
+| `build/build.bat` | 用 PyInstaller 重新打包 `dist/PixelPet.exe` |
+| `build/gen_assets.js` | 从 rig 重新生成 `assets/`（Node，无依赖） |
+| `build/rig-extract.js` | 从 `dsh-pixel-companion/client.js` 抽取的 rig 模块（上游代码，GPL-3.0） |
+| `build/make_icon.py` | 从 Clawd 精灵生成 `build/icon.ico` |
+| `build/make_preview.py` | 生成 README 预览图 `docs/preview.png` |
+| `build/version_info.txt` / `PixelPet.spec` | exe 版本资源与 PyInstaller 配置 |
+| `build/test_*.py` | 离线（`QT_QPA_PLATFORM=offscreen`）自测：点击选择、下落、跳跃/叠放、跳上邻居 |
+
+### 构建 exe
+
+需要 `pip install PySide6 pyinstaller`（应用版本 1.4.1）：
+
+```bat
+build\build.bat
+```
+
+生成 `dist\PixelPet.exe`（onefile、windowed，内嵌 `assets/`、`build/icon.ico` 与 `build/version_info.txt`）。也可直接 `python -m PyInstaller PixelPet.spec`。
+
+重新生成精灵（仅当修改 rig 或想改素材时需要 Node.js）：
+
+```bash
+node build/gen_assets.js
+```
+
+### 常见问题
+
+- **SmartScreen 提示**：exe 未签名，从网络下载的副本带 Mark-of-the-Web，按上面的“运行”一节解除锁定即可。
+- **杀毒软件误报**：PyInstaller onefile 构建偶尔会被启发式标记；可改为运行 `python pet.py` 或用 `build\build.bat` 自行重新构建。
+- **高 DPI**：覆盖层支持 DPR，精灵按 1 CSS px 对应 1 像素绘制。
+- **"Could not create temporary directory!"**：onefile exe 会解包到 `%TEMP%`；若 exe 放在受限/沙盒目录（例如带严格 NTFS ACL 的工作区），解包可能失败。请把 exe 复制到普通用户目录（如桌面），或在启动前把 `TMP`/`TEMP` 指向普通可写目录。
+
+### 许可证与来源
+
+- 本项目整体以 **GPL-3.0-only** 许可发布，全文见 [`LICENSE`](LICENSE)。
+- **二次开发来源**：本项目基于 **CryingCamel/Pixel-Companion**（<https://github.com/CryingCamel/Pixel-Companion>，版本 1.1.0，许可 GPL-3.0-only）二次开发。该插件是 **Obsidian Prism（黑曜棱镜）**（<https://github.com/RMvdesi/obsidian-prism>，Copyright (C) 2026 RMvdesi，GPL-3.0-only）的 DeepSeek Harness 移植版；精灵 rig（`build/rig-extract.js`）与全部宠物美术素材来源于该项目。
+- 本仓库是独立的衍生作品，不隶属于上述原作者，也不代表获得其背书；"Obsidian Prism"、"RMvdesi"、"Pixel Companion"、"CryingCamel" 等名称仅用于署名与说明来源。
+- 上游的版权声明、[`NOTICE`](NOTICE) 与 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 已原样保留；`NOTICE` 第 5 节与 `THIRD_PARTY_NOTICES.md` 第 4 节记录了本衍生作品的修改内容与日期（2026-12-22）。
+- 本项目同时保留了上游吸收的 MIT 许可组件的版权与许可文本（0DNANCY、AG Pulse contributors、月上寒/LLYSH-HANNARI、Antigravity Chinese Localization Contributors、chimney/@wp3171216237 等），详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+- 运行时依赖：Qt for Python (PySide6, LGPL-3.0，与 GPL-3.0 兼容)、PyInstaller (GPL-2.0-or-later 带 bootloader 例外，仅用于构建)；详见 `THIRD_PARTY_NOTICES.md` 第 4 节。
+- 原始插件 README 中说明上游作者未在应用内展示版权文字，但本衍生作品仍按 GPL-3.0 与 NOTICE 要求保留上述署名文件。若你进一步修改或分发，请继续遵守 GPL-3.0：整体开源、提供完整对应源码、保留全部声明并在修改文件中注明修改日期，不得暗示原作者背书。
+
+---
+
+<a id="english"></a>
+
+## English
+
+### About
+
+**Pixel Desktop Pet** is a standalone Windows desktop version of the DSH plugin **Pixel Companion**: it turns the Clawd, cat, dragon and whale mascots plus the three mini crabs (cowboy, shades, wizard) into free-roaming, always-on-top transparent pixel pets that walk along the bottom of your desktop, collide with each other, stack up, get picked up and thrown, and put on random little shows.
+
+> This project is a derivative of **CryingCamel/Pixel-Companion**, which is itself a port of **RMvdesi/obsidian-prism**. See [License & Provenance](#license--provenance) for full attribution and license terms.
+
+### Features
+
+- 7 pets: main pets `clawd`, `cat`, `dragon`, `whale`, and mini pets `cowboy`, `shades`, `wizard`.
+- Transparent, click-through always-on-top overlay (removes the 1px Windows 11 DWM border); only the pets themselves receive the mouse.
+- Small 2D physics world: gravity, ground at the bottom of each monitor's work area, screen-edge bounce; pet-vs-pet collisions with mass-weighted impulses, a small recoil hop, reaction poses and contact-point effects.
+- **Stacking**: a pet landing on another pet's head perches there and rides along as the base moves; stacks can be any depth; the weight above visibly squashes the pets below with a damped spring; riders hop off by themselves after 4–8 seconds.
+- **Drag / throw**: pick a pet up with the left mouse button (dangle pose), throw it on release (velocity is kept); slamming into another pet with a fast/sudden drag knocks it away (power scales with drag speed and acceleration) and leaves it dizzy (flattened, circling stars) for a second or two while its riders are thrown off; dropping a pet from a height squashes the pets below proportionally to its mass.
+- **Random shows**: idle pets pick a random performance just like the chat pets — hop in place (`spinHop`), humming with glow sticks (`cheerSticks`), microphone singing (`rickroll`), `jiggle`, wave, stretch, yawn, `angry`/`sulk` (with vein marks), salute, groom, midnight sip, coffee/donut snacks, peek, worry, tilt, wow, balance, carry, eat, cat stretch — with floating fx (note, heart, spark, vein, …).
+- **Leap onto a friend**: when another pet stands close on the same floor, a pet occasionally (about 16% of random-action chances) leaps onto its shoulders and lands there with a soft squash.
+- **AI**: idles, walks (65% of the time toward another pet so collisions actually happen), hops, emotes; can fall asleep after about 12 s awake; dragging, collisions or a knock interrupt the current action.
+- **Menu**: right-click a pet or the tray icon for `宠物选择` (pet selection checkboxes, remembered in `settings.json`; all seven enabled by default), `全部唤醒` (wake everyone up), `来点碰撞！` (send pets bumping), `退出` (quit).
+- Single instance; idle CPU around 1%; no network requests, no data collection; runtime data is written only to `%LOCALAPPDATA%\PixelDesktopPet\` (`settings.json`, `error.log`).
+- Windows only (uses Win32 extended styles for click-through and cursor polling).
+
+### Run
+
+**Option 1: single-file exe (no Python needed)**
+
+Download `PixelPet.exe` from Releases and double-click it. It is self-contained (Qt + sprites embedded) and unpacks to `%TEMP%` on start; only one instance runs at a time. If SmartScreen shows "Windows protected your PC" on a downloaded copy, right-click the exe → Properties → tick **Unblock** → OK, or run `Unblock-File PixelPet.exe` in PowerShell.
+
+**Option 2: run from source** (Python 3.10+ with PySide6)
+
+```bash
+pip install PySide6
+python pet.py          # or double-click run.bat (pythonw, no console window)
+```
+
+`run.bat` uses `pythonw.exe`, so no console window is left behind. There is no main window: the pets are drawn on a transparent, click-through overlay. To quit, **right-click any pet → 退出**, or use the tray icon → 退出.
+
+### Controls
+
+- **Click a pet** (press and release without moving): pets it — a happy reaction with a heart; nothing is picked up and no neighbour gets bumped. When pets stand side by side, the click picks the pet the pointer is actually on (closer to its body).
+- **Drag a pet** with the left mouse button (starts after the pointer moves a few pixels): picks it up (dangle pose); it swings with your movement and can be thrown, landing with a squash and a bounce. Hitting another pet with a deliberate fast/sudden drag **knocks it away** (power scales with drag speed and acceleration; a fresh grab or a tiny nudge does not count — the pet must have been dragged a real distance and be moving toward the target) and leaves it **dizzy** (flattened, stars circling) for a second or two while anyone on its head gets thrown off. Dragging a pet that is perched on another detaches it cleanly. A pet dropped from a height **squashes** the pets underneath it (and anything resting below) proportionally to its mass, and stacked pets stay planted on their base as it walks or hops.
+- **Right-click a pet**: the menu described above; the tray icon has the same menus, so pets can be toggled even when none are enabled.
+- Empty desktop areas stay click-through; only the pets themselves catch the mouse.
+
+### Physics / behaviour
+
+All pets run on a small 2D physics world (`step()` in `pet.py`):
+
+- gravity + ground at the bottom of each monitor's work area, screen-edge bounce;
+- **pet-vs-pet collision**: AABB overlap resolution with impulse exchange weighted by mass (whales are heavy, minis are light), a small recoil hop, and a reaction pose (`pet` / `happy`) plus spark/bang/heart/note effects at the contact point;
+- **stacking**: a pet landing on another's head perches on it and rides along as the base walks; drag it off, knock it off with a side collision, or let the base walk out from under it. Stacks can be any depth; the top pet in a stack is always the one picked when you click the overlap; **squash** is a damped spring per pet — impact + the mass resting on top compress it visibly and it springs back;
+- **throwing**: drag velocity is kept on release, clamped, then gravity and collisions do the rest;
+- **AI**: each pet idles, walks (65% of the time toward another pet so bumps actually happen), hops, emotes, and occasionally dozes off; after ~12 s awake they can fall asleep;
+- **random show actions**: every few seconds an idle pet picks a random performance with the same mix as the chat pets; the action lasts its natural duration and then returns to idle; dragging, a collision or a knock interrupts it. Floating fx keep popping above the pet while the show runs;
+- **leap onto a friend**: a pet sometimes randomly leaps onto a nearby pet's shoulders and lands there with a soft squash;
+- **stacks never stay frozen**: a rider stays perched for 4–8 seconds, then hops off sideways on its own; the base keeps walking, acting and reacting to bumps while carrying the stack.
+
+Sprite frames come from the original Pixel Companion rig (`build/rig-extract.js` is extracted from the installed `dsh-pixel-companion` package; `build/gen_assets.js` renders every pose to `assets/*.png` with a tiny dependency-free PNG encoder). Poses used: idle, walk, happy, pet, sleep, dangle, spinHop, squash, flat, plus the random-show poses wave, yawn, stretch, cheerSticks, rickroll, angry, sulk, jiggle, salute, groom, nightSip, feedCoffee, feedDonut, peek, worry, tilt, wow, balance, carry, eat, eatFish, catStretch.
+
+### Files
+
+| Path | Purpose |
+| --- | --- |
+| `pet.py` | the whole app: asset loading, physics/world, AI, Qt transparent overlay window, tray |
+| `assets/` | generated sprite PNGs + `meta.json` |
+| `run.bat` | double-click launcher (pythonw, no console) |
+| `build/build.bat` | rebuilds `dist/PixelPet.exe` with PyInstaller |
+| `build/gen_assets.js` | regenerates `assets/` from the rig (Node, no deps) |
+| `build/rig-extract.js` | rig module extracted from `dsh-pixel-companion/client.js` (upstream code, GPL-3.0) |
+| `build/make_icon.py` | builds `build/icon.ico` from the Clawd sprite |
+| `build/make_preview.py` | renders the README preview `docs/preview.png` |
+| `build/version_info.txt` / `PixelPet.spec` | exe version resource and PyInstaller config |
+| `build/test_*.py` | offscreen (`QT_QPA_PLATFORM=offscreen`) tests: click selection, drop, leap/stack, leap onto neighbour |
+
+### Build the exe
+
+Requires `pip install PySide6 pyinstaller` (app version 1.4.1):
+
+```bat
+build\build.bat
+```
+
+This produces `dist\PixelPet.exe` (onefile, windowed, embedding `assets/`, `build/icon.ico` and `build/version_info.txt`). Alternatively `python -m PyInstaller PixelPet.spec`.
+
+To regenerate the sprites (only needed if you change the rig or want different assets, Node.js required):
+
+```bash
+node build/gen_assets.js
+```
+
+### Notes / limits
+
+- Windows only (uses Win32 `WS_EX_TRANSPARENT` for click-through + cursor polling to re-enable input over pets).
+- Windows 11 draws a 1px DWM border around every top-level window; the app removes it (`DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE`, no DWM non-client rendering, no rounded corners) so no gray frame appears at the screen edge.
+
+### Troubleshooting
+
+- **SmartScreen warning**: the exe is not code-signed, so Windows blocks copies downloaded from the internet (Mark-of-the-Web). Unblock the file as described in "Run".
+- **Antivirus flagged the exe**: PyInstaller one-file builds are sometimes heuristically flagged. Run `python pet.py` from source or rebuild with `build\build.bat`.
+- **High-DPI**: the overlay is DPR-aware, sprites are drawn at 1 CSS px per pixel.
+- **"Could not create temporary directory!"**: the one-file exe unpacks itself into `%TEMP%` (`_MEI*`). If it is launched inside a restricted/sandboxed folder (for example a workspace governed by restrictive NTFS ACLs), the unpack can fail. Copy the exe to a normal user folder (e.g. Desktop) or set `TMP`/`TEMP` to a normal writable directory before launching.
+
+<a id="license--provenance"></a>
+
+### License & Provenance
+
+- The project as a whole is released under **GPL-3.0-only**; see [`LICENSE`](LICENSE) for the full text.
+- **Derived from**: **CryingCamel/Pixel-Companion** (<https://github.com/CryingCamel/Pixel-Companion>, version 1.1.0, GPL-3.0-only). Pixel Companion is a DeepSeek Harness port of **Obsidian Prism** (<https://github.com/RMvdesi/obsidian-prism>, Copyright (C) 2026 RMvdesi, GPL-3.0-only); the sprite rig (`build/rig-extract.js`) and all pet artwork come from that lineage.
+- This repository is an independent derivative and is not affiliated with or endorsed by the original authors; the names "Obsidian Prism", "RMvdesi", "Pixel Companion" and "CryingCamel" are used solely for attribution and to describe provenance.
+- Upstream copyright notices, [`NOTICE`](NOTICE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) are retained verbatim; Section 5 of `NOTICE` and Section 4 of `THIRD_PARTY_NOTICES.md` record this derivative's changes and modification date (2026-12-22).
+- The MIT-licensed components absorbed upstream are credited with their full copyright and permission texts in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) (0DNANCY; AG Pulse contributors; 月上寒 / LLYSH-HANNARI; Antigravity Chinese Localization Contributors; chimney / @wp3171216237; etc.).
+- Runtime dependencies: Qt for Python (PySide6, LGPL-3.0, GPL-3.0 compatible) and PyInstaller (GPL-2.0-or-later with bootloader exception, build tool only); see Section 4 of `THIRD_PARTY_NOTICES.md`.
+- If you modify or redistribute this work, keep complying with GPL-3.0: release the whole work under GPL-3.0, make the complete corresponding source publicly available, retain all notices, mark modified files with the change date, and do not imply endorsement by the original authors.

@@ -1,0 +1,1632 @@
+#!/usr/bin/env python3
+# Pixel Desktop Pet - standalone desktop version of the Pixel Companion mascots.
+# Copyright (C) 2026 Pixel Desktop Pet contributors. Licensed GPL-3.0-only.
+# Derived from Pixel Companion (https://github.com/CryingCamel/Pixel-Companion)
+# and Obsidian Prism (https://github.com/RMvdesi/obsidian-prism).
+# Modifications: 2026-12-22 - standalone Python/Qt rewrite; see NOTICE and README.md.
+"""Pixel Desktop Pet - standalone desktop version of the DSH Pixel Companion mascots.
+
+Renders the Clawd / cat / dragon / whale mascots and the three mini crabs
+(cowboy / shades / wizard) as free-roaming desktop pets with gravity and
+pet-vs-pet collisions (bump, recoil, multi-layer stacking, throwing, dragging).
+Pets can be stacked in layers: the mass above squashes the pets below, dropped
+pets land on top of any stack, and slamming a pet with a fast drag knocks it
+and its riders away and leaves it dizzy for a moment.
+
+Run:  python pet.py
+Right-click a pet (or the tray icon) for the menu, including 宠物选择 to
+toggle which kinds of pets are shown. Drag a pet to pick it up and throw it.
+"""
+from __future__ import annotations
+
+import ctypes
+import json
+import math
+import os
+import random
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
+from PySide6.QtGui import QAction, QCursor, QIcon, QPainter, QPixmap, QRegion
+from PySide6.QtWidgets import (QApplication, QCheckBox, QMenu, QSystemTrayIcon,
+                               QVBoxLayout, QWidget, QWidgetAction)
+
+if getattr(sys, "frozen", False):
+    ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "PixelDesktopPet"
+else:
+    ROOT = Path(__file__).resolve().parent
+    DATA_DIR = ROOT
+ASSETS = ROOT / "assets"
+META = json.loads((ASSETS / "meta.json").read_text(encoding="utf-8"))
+try:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+except Exception:
+    DATA_DIR = Path(os.environ.get("TEMP") or ".")
+
+
+def log_error():
+    try:
+        with (DATA_DIR / "error.log").open("a", encoding="utf-8") as fh:
+            fh.write(time.strftime("[%Y-%m-%d %H:%M:%S]\n") + traceback.format_exc() + "\n")
+    except Exception:
+        pass
+
+
+def acquire_single_instance():
+    """Windows named mutex: refuse to start a second copy (returns None)."""
+    if os.name != "nt":
+        return True
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.CreateMutexW.restype = ctypes.c_void_p
+        k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        handle = k32.CreateMutexW(None, False, "Local\\PixelDesktopPet_SingleInstance")
+        if not handle:
+            return True
+        return handle if k32.GetLastError() != 183 else None
+    except Exception:
+        return True
+
+GRAVITY = 1500.0
+RESTITUTION = 0.55
+MAIN_KINDS = ["clawd", "cat", "dragon", "whale"]
+MINI_KINDS = ["cowboy", "shades", "wizard"]
+ALL_KINDS = MAIN_KINDS + MINI_KINDS
+WALK_SPEED = {"clawd": 62, "cat": 78, "dragon": 70, "whale": 52,
+              "cowboy": 110, "shades": 120, "wizard": 100}
+MASS = {"clawd": 1.0, "cat": 0.8, "dragon": 1.2, "whale": 1.6,
+        "cowboy": 0.25, "shades": 0.25, "wizard": 0.3}
+POSE_FRAMES = {
+    "idle": 0.14, "walk": 0.085, "happy": 0.10, "pet": 0.12,
+    "sleep": 0.30, "dangle": 0.09, "spinHop": 0.085, "squash": 0.16, "flat": 0.25,
+    # show poses (random desktop actions)
+    "wave": 0.10, "yawn": 0.10, "stretch": 0.50, "cheerSticks": 0.22,
+    "rickroll": 0.0833, "angry": 0.18, "sulk": 0.25, "jiggle": 0.14,
+    "salute": 0.30, "groom": 0.20, "nightSip": 0.35, "feedCoffee": 0.30,
+    "feedDonut": 0.0917, "peek": 0.25, "worry": 0.25, "tilt": 0.30,
+    "wow": 0.30, "balance": 0.25, "carry": 0.30, "eat": 0.0833,
+    "eatFish": 0.0909, "catStretch": 0.11,
+}
+# Random show actions: pose, weight, seconds, fx symbol, fx interval
+SHOW_ACTIONS = [
+    ("wave", 14, 1.5, "heart", 0.55),
+    ("stretch", 9, 1.0, None, 0.0),
+    ("yawn", 6, 1.3, "tilde", 0.50),
+    ("cheerSticks", 12, 1.8, "note", 0.28),
+    ("rickroll", 7, 3.0, "note", 0.28),
+    ("jiggle", 8, 0.95, "note", 0.28),
+    ("angry", 6, 1.4, "vein", 0.42),
+    ("sulk", 4, 2.0, "vein", 0.55),
+    ("salute", 5, 0.9, "spark", 0.30),
+    ("groom", 8, 1.2, None, 0.0),
+    ("nightSip", 4, 1.4, "tilde", 0.50),
+    ("feedCoffee", 5, 1.2, "heart", 0.40),
+    ("feedDonut", 5, 1.1, "heart", 0.40),
+    ("peek", 7, 1.0, None, 0.0),
+    ("worry", 4, 1.0, "sweat", 0.45),
+    ("tilt", 4, 0.9, "q", 0.40),
+    ("wow", 4, 0.9, "bang", 0.40),
+    ("balance", 3, 1.2, None, 0.0),
+    ("carry", 3, 1.0, None, 0.0),
+    ("eat", 5, 2.0, "heart", 0.50),
+    ("eatFish", 4, 2.0, "heart", 0.50),
+    ("catStretch", 4, 2.2, "tilde", 0.60),
+]
+SHOW_POSES = {name for name, *_ in SHOW_ACTIONS}
+# chance for a pet to hop in place instead of a pose when a show is due
+HOP_CHANCE = 0.15
+# chance that a show is a casual leap onto a neighbouring pet
+LEAP_CHANCE = 0.16
+PET_LABELS = {
+    "clawd": "Clawd（爪爪）", "cat": "小猫", "dragon": "小龙", "whale": "小鲸",
+    "cowboy": "牛仔蟹", "shades": "墨镜蟹", "wizard": "巫师蟹",
+}
+SETTINGS_FILE = DATA_DIR / "settings.json"
+
+
+def load_enabled_kinds():
+    """Which pet kinds are enabled (persisted in settings.json)."""
+    try:
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("enabled"), list):
+            return [k for k in ALL_KINDS if k in data["enabled"]]
+    except Exception:
+        pass
+    return list(ALL_KINDS)
+
+
+def save_enabled_kinds(kinds):
+    try:
+        chosen = [k for k in ALL_KINDS if k in set(kinds)]
+        SETTINGS_FILE.write_text(
+            json.dumps({"enabled": chosen}, ensure_ascii=False, indent=2),
+            encoding="utf-8")
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- assets ----
+class Assets:
+    def __init__(self):
+        self.main = {}   # kind -> pose -> [QPixmap]
+        self.mini = {}   # kind -> variant -> QPixmap
+        self.fx = {}     # name -> (QPixmap, center_dx, center_dy)
+        for kind, poses in META["main"].items():
+            self.main[kind] = {
+                pose: [QPixmap(str(ASSETS / f)) for f in files]
+                for pose, files in poses.items()
+            }
+        for kind, variants in META["mini"].items():
+            self.mini[kind] = {
+                key: QPixmap(str(ASSETS / f)) for key, f in variants.items()
+            }
+        for name, f in META["fx"].items():
+            pm = QPixmap(str(ASSETS / f))
+            cx, cy = self._content_center(pm)
+            self.fx[name] = (pm, cx, cy)
+        self.box = {}
+        for kind in ALL_KINDS:
+            if kind in self.main:
+                pm = self.main[kind]["idle"][0]
+                anchor = META["anchor"]["main"]
+            else:
+                pm = self.mini[kind]["base"]
+                anchor = META["anchor"]["mini"]
+            self.box[kind] = self._hitbox(pm, anchor)
+
+    @staticmethod
+    def _hitbox(pm, anchor):
+        img = pm.toImage()
+        w, h = img.width(), img.height()
+        minx, miny, maxx, maxy = w, h, 0, 0
+        for y in range(h):
+            for x in range(w):
+                if img.pixelColor(x, y).alpha() > 128:
+                    if x < minx: minx = x
+                    if x > maxx: maxx = x
+                    if y < miny: miny = y
+                    if y > maxy: maxy = y
+        if minx > maxx:
+            return 20.0, 30.0
+        hw = max(anchor["x"] - minx, maxx - anchor["x"])
+        return float(hw), float(anchor["y"] - miny)
+
+    @staticmethod
+    def _content_center(pm):
+        img = pm.toImage()
+        w, h = img.width(), img.height()
+        minx, miny, maxx, maxy = w, h, 0, 0
+        for y in range(h):
+            for x in range(w):
+                if img.pixelColor(x, y).alpha() > 40:
+                    if x < minx: minx = x
+                    if x > maxx: maxx = x
+                    if y < miny: miny = y
+                    if y > maxy: maxy = y
+        if minx > maxx:
+            return w / 2, h / 2
+        return (minx + maxx) / 2, (miny + maxy) / 2
+
+
+# ------------------------------------------------------------------ pet ----
+class Pet:
+    def __init__(self, kind, x, floor_y, assets: Assets):
+        self.kind = kind
+        self.mini = kind in MINI_KINDS
+        self.assets = assets
+        self.w, self.h = assets.box[kind]
+        self.x = float(x)
+        self.y = float(floor_y)
+        self.vx = 0.0
+        self.vy = 0.0
+        self.facing = random.choice((-1, 1))
+        self.state = "idle"
+        self.state_until = 0.0
+        self.then_state = None
+        self.then_dur = 0.0
+        self.anim_t = 0.0
+        self.frame = 0
+        self.dragging = False
+        self.stacked_on = None
+        self.rel_x = 0.0
+        self.last_collision = -10.0
+        self.prev_y = float(floor_y)
+        self.stack_block_until = 0.0
+        self.stack_until = 0.0
+        self.awake_since = 0.0
+        self.sleepy_roll = random.random()
+        self.prev_x = float(x)
+        self.drag_prev_x = float(x)
+        self.last_drag_move_t = -10.0
+        self.drag_prev_vx = 0.0
+        self.drag_acc = 0.0
+        self.drag_start_t = -10.0
+        self.drag_travel = 0.0
+        self.squash = 0.0
+        self.squash_v = 0.0
+        self.load = 0.0
+        self.knock_cd = -10.0
+        self.next_strain_fx = 0.0
+        self.next_dizzy_fx = 0.0
+        self.next_act = 0.0
+        self.action = ""
+        self.action_fx = ""
+        self.next_action_fx = 0.0
+
+    # geometry
+    @property
+    def left(self):
+        return self.x - self.w
+
+    @property
+    def right(self):
+        return self.x + self.w
+
+    @property
+    def squash_scale(self):
+        return 1.0 - 0.45 * max(0.0, min(1.0, self.squash))
+
+    @property
+    def top(self):
+        return self.y - self.h * self.squash_scale
+
+    def hit(self, px, py, pad=6.0):
+        return (self.left - pad) <= px <= (self.right + pad) and \
+               (self.top - pad - self.h * 0.35) <= py <= (self.y + pad)
+
+    def snapshot(self):
+        return {
+            "kind": self.kind, "x": self.x, "y": self.y, "vx": self.vx, "vy": self.vy,
+            "facing": self.facing, "state": self.state, "stacked": bool(self.stacked_on),
+            "dragging": self.dragging,
+        }
+
+
+# ----------------------------------------------------------------- world ----
+class World:
+    """All physics and behaviour, independent from the Qt window."""
+
+    def __init__(self, assets: Assets, screens, now, enabled=None):
+        self.assets = assets
+        self.screens = list(screens)  # list[QRect] in global coords
+        self.now = now
+        self.pets: list[Pet] = []
+        self.fx: list[dict] = []
+        self.stats = {"bumps": 0, "stacks": 0, "fx": 0, "knocks": 0, "shows": 0}
+        if enabled is None:
+            self.enabled = list(ALL_KINDS)
+        else:
+            chosen = set(enabled)
+            self.enabled = [k for k in ALL_KINDS if k in chosen]
+        self._spawn(now)
+
+    def _spawn(self, now):
+        primary = self.screens[0]
+        floor_y = primary.y() + primary.height()
+        slots = list(self.enabled)
+        n = len(slots)
+        for i, kind in enumerate(slots):
+            frac = 0.5 if n == 1 else 0.14 + 0.72 * (i / max(1, n - 1))
+            x = primary.x() + primary.width() * frac
+            p = Pet(kind, x, floor_y, self.assets)
+            p.state = "idle"
+            p.state_until = now + random.uniform(0.3, 1.8)
+            p.next_act = now + random.uniform(1.5, 5.0)
+            self.pets.append(p)
+
+    # ---- screens ----
+    def screen_at(self, x):
+        best = None
+        for s in self.screens:
+            if s.x() <= x <= s.x() + s.width():
+                if best is None or s.y() + s.height() > best.y() + best.height():
+                    best = s
+        if best is not None:
+            return best
+        return min(self.screens, key=lambda s: abs((s.x() + s.width() / 2) - x))
+
+    # ---- stack / body helpers ----
+    def children_of(self, base):
+        return [p for p in self.pets if p.stacked_on is base]
+
+    def root_of(self, p):
+        cur = p
+        hops = 0
+        while cur.stacked_on is not None and hops < 32:
+            cur = cur.stacked_on
+            hops += 1
+        return cur
+
+    def chain_members(self, p):
+        """p plus every pet stacked (directly or via a chain) on top of it."""
+        out = []
+        seen = set()
+        todo = [p]
+        while todo:
+            q = todo.pop()
+            if id(q) in seen:
+                continue
+            seen.add(id(q))
+            out.append(q)
+            todo.extend(self.children_of(q))
+        return out
+
+    def chain_mass(self, p):
+        return sum(MASS[q.kind] for q in self.chain_members(p))
+
+    def load_above(self, p):
+        """Total mass resting on top of p."""
+        return sum(MASS[q.kind] for q in self.chain_members(p)) - MASS[p.kind]
+
+    def stacked_above(self, q, p):
+        """True if q is stacked on p, directly or through a chain."""
+        cur = q
+        hops = 0
+        while cur is not None and hops < 32:
+            if cur is p:
+                return True
+            cur = cur.stacked_on
+            hops += 1
+        return False
+
+    def set_enabled(self, kinds, now=None):
+        """Show only the given pet kinds (adds missing, removes the rest)."""
+        chosen = set(kinds)
+        self.enabled = [k for k in ALL_KINDS if k in chosen]
+        now = self.now if now is None else now
+        removed = [p for p in self.pets if p.kind not in chosen]
+        if removed:
+            removed_ids = {id(p) for p in removed}
+            for p in self.pets:
+                if (id(p) not in removed_ids and p.stacked_on is not None
+                        and id(p.stacked_on) in removed_ids):
+                    p.stacked_on = None
+                    p.stack_block_until = now + 0.3
+                    p.prev_y = p.y
+                    p.state = "idle"
+                    p.state_until = now + random.uniform(0.3, 1.0)
+            self.pets = [p for p in self.pets if p.kind in chosen]
+        present = {p.kind for p in self.pets}
+        missing = [k for k in self.enabled if k not in present]
+        if missing:
+            primary = self.screens[0]
+            floor_y = primary.y() + primary.height()
+            total = max(1, len(self.enabled))
+            for i, kind in enumerate(missing):
+                idx = len(present) + i
+                frac = 0.14 + 0.72 * ((idx + 0.5) / total)
+                x = primary.x() + primary.width() * frac
+                p = Pet(kind, x, floor_y, self.assets)
+                p.state = "idle"
+                p.state_until = now + random.uniform(0.3, 1.8)
+                self.pets.append(p)
+
+    # ---- effects ----
+    def spawn_fx(self, name, x, y, vx=0.0, vy=-40.0, life=0.8, scale=0.8):
+        if name not in self.assets.fx:
+            return
+        self.fx.append({
+            "name": name, "x": x, "y": y, "vx": vx, "vy": vy,
+            "age": 0.0, "life": life, "scale": scale,
+        })
+        self.stats["fx"] += 1
+
+    # ---- helpers ----
+    def unstack(self, base, toss=False):
+        for p in self.pets:
+            if p.stacked_on is base:
+                p.stacked_on = None
+                p.stack_block_until = self.now + 0.35
+                p.prev_y = p.y
+                p.vx = base.vx * 0.9 + (random.uniform(-40, 40) if toss else 0)
+                p.vy = -160.0 if toss else 0.0
+                p.state = "idle"
+                p.state_until = self.now + random.uniform(0.3, 1.0)
+                if toss:
+                    self.spawn_fx("spark", p.x, p.top, random.uniform(-30, 30), -60, 0.6)
+
+    def hop_off(self, p, now):
+        """A perched pet gets bored and jumps down to one side."""
+        p.stacked_on = None
+        p.prev_y = p.y
+        p.stack_block_until = now + 0.45
+        side = random.choice((-1.0, 1.0))
+        p.vx = side * random.uniform(200.0, 320.0)
+        p.vy = -random.uniform(240.0, 320.0)
+        p.state = "jump"
+        p.state_until = now + 6.0
+        p.then_state = None
+        p.action = "jump"
+        p.action_fx = random.choice(("note", "spark"))
+        p.next_action_fx = now + 0.15
+        p.next_act = now + random.uniform(3.5, 7.0)
+        self.spawn_fx("spark", p.x, p.top, side * 20.0, -60, 0.5, 0.7)
+
+    def _stack(self, p, base, impact=0.0):
+        """Land p squarely on top of base."""
+        p.stacked_on = base
+        p.rel_x = max(-base.w * 0.55, min(base.w * 0.55, p.x - base.x))
+        p.x = base.x + p.rel_x
+        p.y = base.top
+        p.prev_y = p.y
+        p.vx = 0.0
+        p.vy = 0.0
+        # riders only stay perched for a few seconds, then hop off on their own
+        p.stack_until = self.now + random.uniform(4.0, 8.0)
+        p.state = "idle"
+        p.state_until = self.now + random.uniform(1.0, 2.5)
+        p.then_state = None
+        # landing impact squashes both the landing pet and the one below
+        base.squash = min(0.95, base.squash + min(0.5, impact * 0.0008))
+        base.squash_v = 0.0
+        if base.state in ("idle", "jump"):
+            base.state = "happy"
+            base.state_until = self.now + 0.45
+            base.then_state = "idle"
+            base.then_dur = random.uniform(0.5, 1.0)
+        if impact > 150:
+            self.spawn_fx("spark", p.x, base.top, random.uniform(-30, 30), -55, 0.45, 0.65)
+        self.stats["stacks"] += 1
+        self.spawn_fx("note", base.x + random.uniform(-10, 10), base.top - 16,
+                      0.0, -28.0, 0.8, 0.75)
+
+    def bump(self, a, b, nx, hap=True):
+        now = self.now
+        cx = (max(a.left, b.left) + min(a.right, b.right)) / 2
+        cy = min(max(a.top, b.top), a.y, b.y) - 8
+        kind = random.choice(["spark", "bang", "heart", "note"])
+        self.spawn_fx(kind, cx, cy, random.uniform(-35, 35), -70, 0.7, 0.9 if kind == "bang" else 0.75)
+        self.spawn_fx("spark", cx, cy + 4, random.uniform(-60, 60), -30, 0.45, 0.65)
+        self.stats["bumps"] += 1
+        a.last_collision = now
+        b.last_collision = now
+        if hap:
+            for p in (a, b):
+                if p.dragging or p.state in ("sleep", "dizzy"):
+                    continue
+                if p.stacked_on is None:
+                    p.state = "pet" if p.kind in MAIN_KINDS else "happy"
+                    p.state_until = now + 0.45
+                    p.then_state = "idle"
+                    p.then_dur = random.uniform(0.4, 1.2)
+
+    def _drag_hit(self, d, o):
+        """True when the dragged pet's swept box overlaps o."""
+        if min(d.y, o.y) - max(d.top - 12.0, o.top) <= 2.0:
+            return False
+        x0, x1 = d.drag_prev_x, d.x
+        lo, hi = (x0, x1) if x0 <= x1 else (x1, x0)
+        if hi + d.w < o.left or lo - d.w > o.right:
+            return False
+        return True
+
+    def knock(self, o, direction, power, by):
+        """Hit pet o sideways: sends the top of its stack flying, o gets dizzy."""
+        now = self.now
+        members = self.chain_members(o)
+        riders = [q for q in members if q is not o]
+        # every pet perched above o is flung off
+        for q in riders:
+            q.stacked_on = None
+            q.prev_y = q.y
+            q.stack_block_until = now + 0.45
+            q.vx = direction * (240.0 + 0.55 * power) * random.uniform(0.85, 1.15)
+            q.vy = -random.uniform(280.0, 420.0) - power * 0.12
+            q.state = "dangle"
+            q.state_until = now + 3.0
+            q.then_state = None
+            q.knock_cd = now + 0.4
+        # the struck pet itself slides / tumbles sideways
+        slop = max(0.0, power - 260.0) / 260.0
+        o.vx = direction * (180.0 + 240.0 * slop) * random.uniform(0.9, 1.1)
+        o.vy = min(o.vy, -random.uniform(60.0, 120.0))
+        o.state = "dizzy"
+        o.state_until = now + random.uniform(1.1, 1.9)
+        o.then_state = None
+        o.knock_cd = now + 0.45
+        if o.stacked_on is not None:
+            o.stacked_on = None
+            o.prev_y = o.y
+        o.squash = min(1.0, o.squash + 0.35 + 0.3 * min(1.0, slop))
+        o.squash_v = 0.0
+        self.stats["knocks"] += 1
+        self.spawn_fx("bang", o.x, o.top - 12, random.uniform(-20, 20), -60, 0.65, 1.0)
+        self.spawn_fx("spark", o.x, o.top, random.uniform(-70, 70), -40, 0.45, 0.8)
+        self.spawn_fx("vein", o.x + direction * 6, o.top - 22, 0, -30, 0.7, 0.9)
+        return True
+
+    # ---- AI ----
+    def pick_action(self, p, now, others):
+        r = random.random()
+        awake = now - p.awake_since
+        if awake > 12 and r < 0.14 and p.load < 0.05:
+            p.state = "sleep"
+            p.state_until = now + random.uniform(5.0, 9.0)
+            p.vx = 0.0
+            return
+        if r < 0.52:
+            # walk, often toward another pet so collisions actually happen
+            target = None
+            if others and random.random() < 0.65:
+                target = min(others, key=lambda o: abs(o.x - p.x))
+            if target is not None and abs(target.x - p.x) > 30:
+                facing = 1 if target.x > p.x else -1
+            else:
+                facing = random.choice((-1, 1))
+            p.facing = facing
+            p.state = "walk"
+            p.state_until = now + random.uniform(1.2, 3.6)
+            p.vx = WALK_SPEED[p.kind] * facing
+            return
+        if r < 0.66:
+            p.state = "jump"
+            p.vy = -random.uniform(260, 380)
+            p.vx = random.uniform(-60, 60)
+            p.state_until = now + 6.0
+            return
+        if r < 0.82:
+            p.state = "pet" if p.kind in MAIN_KINDS else "happy"
+            p.state_until = now + random.uniform(0.5, 1.0)
+            p.then_state = "idle"
+            p.then_dur = random.uniform(0.4, 1.2)
+            self.spawn_fx("heart" if random.random() < 0.7 else "note",
+                          p.x + random.uniform(-8, 8), p.top - 4, 0, -45, 0.9, 0.7)
+            return
+        p.state = "idle"
+        p.state_until = now + random.uniform(0.8, 2.6)
+
+    def random_action(self, p, now):
+        """Idle pet picks a random show: hop in place, hum notes, glow
+        sticks, microphone, sulk/angry, salute, groom, snack..."""
+        if p.state != "idle" or p.dragging or p.stacked_on is not None:
+            return False
+        if p.load >= 0.05 or abs(p.vy) > 1.0:
+            p.next_act = now + 1.0
+            return False
+        p.next_act = now + random.uniform(3.0, 7.5)
+        self.stats["shows"] += 1
+        # occasionally leap onto a neighbouring pet (a casual random stunt)
+        if random.random() < LEAP_CHANCE:
+            cands = [o for o in self.pets
+                     if o is not p and not o.dragging and o.stacked_on is None
+                     and abs(o.y - p.y) < 3.0
+                     and 50.0 <= abs(o.x - p.x) <= 250.0]
+            if cands:
+                t = random.choice(cands)
+                h = max(8.0, t.y - t.top)
+                v0 = math.sqrt(2.0 * GRAVITY * (h + 18.0))
+                disc = max(0.0, v0 * v0 - 2.0 * GRAVITY * h)
+                air = (v0 + math.sqrt(disc)) / GRAVITY
+                dx = (t.x + t.vx * air) - p.x
+                vx = dx * 1.2 / max(0.05, 1.0 - math.exp(-1.2 * air))
+                p.state = "jump"
+                p.vy = -v0
+                p.vx = max(-900.0, min(900.0, vx))
+                p.facing = 1 if dx >= 0 else -1
+                p.state_until = now + 6.0
+                p.action = "jump"
+                p.action_fx = random.choice(("note", "spark"))
+                p.next_action_fx = now + 0.15
+                return True
+        if p.mini:
+            r = random.random()
+            if r < 0.55:
+                p.state = "jump"
+                p.vy = -random.uniform(230, 320)
+                p.vx = random.uniform(-18, 18)
+                p.state_until = now + 6.0
+                p.action = "jump"
+                p.action_fx = random.choice(("note", "spark", "heart"))
+                p.next_action_fx = now + 0.15
+            else:
+                p.state = "happy"
+                p.state_until = now + random.uniform(0.7, 1.2)
+                p.then_state = "idle"
+                p.then_dur = random.uniform(0.4, 1.0)
+                p.action = "happy"
+                p.action_fx = random.choice(("note", "heart", "spark"))
+                p.next_action_fx = now + 0.15
+            return True
+        if random.random() < HOP_CHANCE:
+            p.state = "jump"
+            p.vy = -random.uniform(240, 340)
+            p.vx = random.uniform(-20, 20)
+            p.state_until = now + 6.0
+            p.action = "jump"
+            p.action_fx = random.choice(("note", "spark", "heart"))
+            p.next_action_fx = now + 0.15
+            return True
+        pose, _w, dur, fx, fx_step = random.choices(
+            SHOW_ACTIONS, weights=[a[1] for a in SHOW_ACTIONS], k=1)[0]
+        p.state = pose
+        p.state_until = now + dur
+        p.then_state = "idle"
+        p.then_dur = random.uniform(0.4, 1.2)
+        p.vx = 0.0
+        p.anim_t = 0.0
+        p.facing = random.choice((-1, 1))
+        p.action = pose
+        p.action_fx = fx or ""
+        p.next_action_fx = now + (fx_step or 0.30)
+        if fx:
+            self.spawn_fx(fx, p.x + random.uniform(-8, 8), p.top - 4,
+                          random.uniform(-12, 12), -45, 0.8, 0.75)
+        return True
+
+    # ---- physics step ----
+    def step(self, dt, now):
+        dt = min(max(dt, 0.0), 0.05)
+        if dt <= 0:
+            return
+        self.now = now
+        pets = self.pets
+        for p in pets:
+            p.prev_y = p.y
+            p.prev_x = p.x
+
+        # --- resting weight (stack) and squash spring ---
+        for p in pets:
+            p.load = self.load_above(p)
+            target = min(0.75, 0.24 * p.load)
+            a = 170.0 * (target - p.squash) - 16.0 * p.squash_v
+            p.squash_v += a * dt
+            p.squash += p.squash_v * dt
+            if p.squash <= 0.0:
+                p.squash = 0.0
+                p.squash_v = max(0.0, p.squash_v)
+            elif p.squash >= 1.0:
+                p.squash = 1.0
+                p.squash_v = min(0.0, p.squash_v)
+            if p.load >= 0.5 and now >= p.next_strain_fx and p.stacked_on is None:
+                p.next_strain_fx = now + random.uniform(0.9, 2.4)
+                self.spawn_fx("sweat", p.x + random.uniform(-8, 8), p.top - 2,
+                              random.uniform(-10, 10), -35, 0.7, 0.65)
+
+        # --- dragged pet velocity / acceleration bookkeeping ---
+        for p in pets:
+            if not p.dragging:
+                continue
+            if now - p.last_drag_move_t > 0.05:
+                p.vx = 0.0
+                p.vy = 0.0
+                p.drag_prev_vx = 0.0
+            acc = (p.vx - p.drag_prev_vx) / dt
+            acc = max(-7000.0, min(7000.0, acc))
+            p.drag_acc = p.drag_acc * 0.55 + acc * 0.45
+            p.drag_prev_vx = p.vx
+
+        # --- state machine / AI ---
+        for p in pets:
+            if p.dragging:
+                continue
+            if p.stacked_on is not None:
+                # perched pets keep still, then hop off by themselves
+                if p.stack_until <= 0.0:
+                    p.stack_until = now + random.uniform(4.0, 8.0)
+                elif now >= p.stack_until:
+                    self.hop_off(p, now)
+                continue
+            if now >= p.state_until:
+                if p.then_state:
+                    p.state, p.then_state = p.then_state, None
+                    p.state_until = now + (p.then_dur or 0.6)
+                else:
+                    if p.state == "sleep":
+                        p.awake_since = now
+                        p.state = "happy"
+                        p.state_until = now + 0.6
+                        p.then_state = "idle"
+                        p.then_dur = 0.8
+                    elif p.state == "dizzy":
+                        p.awake_since = now
+                        p.state = "happy"
+                        p.state_until = now + 0.4
+                        p.then_state = "idle"
+                        p.then_dur = random.uniform(0.5, 1.4)
+                    else:
+                        if now >= p.next_act and p.load < 0.05 and abs(p.vy) < 1.0 \
+                                and self.random_action(p, now):
+                            pass
+                        else:
+                            others = [o for o in pets if o is not p]
+                            self.pick_action(p, now, others)
+            # walking keeps velocity aligned with facing
+            if p.state == "walk":
+                p.vx = WALK_SPEED[p.kind] * p.facing
+            elif p.stacked_on is None and (p.state in ("idle", "sleep", "pet", "jump")
+                                           or p.state in SHOW_POSES):
+                if p.state == "sleep":
+                    p.vx = 0.0
+                elif p.state == "jump":
+                    p.vx *= max(0.0, 1.0 - 1.2 * dt)
+                else:
+                    p.vx *= max(0.0, 1.0 - 6.0 * dt)
+            elif p.state == "dizzy":
+                p.vx *= max(0.0, 1.0 - 3.0 * dt)
+            if p.state == "dizzy" and now >= p.next_dizzy_fx:
+                p.next_dizzy_fx = now + 0.16
+                ang = now * 9.0 + p.x * 0.02
+                self.spawn_fx(random.choice(("spark", "spark", "q", "tilde", "sweat")),
+                              p.x + math.cos(ang) * 16.0,
+                              p.top - 4.0 + math.sin(ang) * 6.0,
+                              0.0, -20.0, 0.38, 0.55)
+
+        # --- integrate ---
+        for p in pets:
+            if p.dragging:
+                continue
+            if p.stacked_on is not None:
+                continue
+            p.vy += GRAVITY * dt
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            s = self.screen_at(p.x)
+            left_bound = s.x() + p.w + 2
+            right_bound = s.x() + s.width() - p.w - 2
+            if p.x < left_bound:
+                p.x = left_bound
+                p.vx = abs(p.vx) * 0.5
+                p.facing = 1
+                if p.state == "walk":
+                    p.state_until = min(p.state_until, now + 0.15)
+            if p.x > right_bound:
+                p.x = right_bound
+                p.vx = -abs(p.vx) * 0.5
+                p.facing = -1
+                if p.state == "walk":
+                    p.state_until = min(p.state_until, now + 0.15)
+
+        # --- random show actions (jump in place / mood / triggered poses) ---
+        for p in pets:
+            if p.dragging or p.stacked_on is not None:
+                p.action = ""
+                continue
+            if p.action and p.state != p.action:
+                p.action = ""
+            if p.action and p.action_fx and now >= p.next_action_fx:
+                p.next_action_fx = now + 0.30
+                self.spawn_fx(p.action_fx,
+                              p.x + random.uniform(-10, 10), p.top - 4,
+                              random.uniform(-14, 14), -42, 0.75, 0.7)
+        # --- ground ---
+        for p in pets:
+            if p.dragging or p.stacked_on is not None:
+                continue
+            s = self.screen_at(p.x)
+            floor_y = s.y() + s.height()
+            if p.y >= floor_y:
+                impact = p.vy
+                p.y = floor_y
+                if p.state == "dizzy":
+                    if impact > 420:
+                        p.vy = -impact * RESTITUTION * 0.8
+                        p.vx *= 0.82
+                        self.spawn_fx("spark", p.x, floor_y - 2, random.uniform(-40, 40), -50, 0.45, 0.7)
+                    else:
+                        p.vy = 0.0
+                        p.vx *= max(0.0, 1.0 - 2.5 * dt)
+                    continue
+                if impact > 420:
+                    p.vy = -impact * RESTITUTION
+                    p.vx *= 0.72
+                    p.state = "dangle"
+                    self.spawn_fx("spark", p.x, floor_y - 2, random.uniform(-40, 40), -50, 0.45, 0.7)
+                else:
+                    if impact > 150 and p.state == "jump":
+                        self.spawn_fx("spark", p.x, floor_y - 2, random.uniform(-30, 30), -40, 0.4, 0.65)
+                    p.vy = 0.0
+                    if p.y <= floor_y:
+                        if p.state == "jump":
+                            p.state = "squash"
+                            p.state_until = now + 0.16
+                            p.then_state = "idle"
+                            p.then_dur = random.uniform(0.5, 1.4)
+                        elif p.state == "dangle":  # landed after being thrown / knocked
+                            p.state = "squash"
+                            p.state_until = now + 0.18
+                            p.then_state = "happy"
+                            p.then_dur = 0.45
+                        if p.state == "walk":
+                            p.vx = WALK_SPEED[p.kind] * p.facing
+                        elif p.state != "walk":
+                            p.vx *= max(0.0, 1.0 - 8.0 * dt)
+
+        # --- landing: free-falling pets settle on top of any pet (any layer) ---
+        for p in pets:
+            if p.dragging or p.stacked_on is not None:
+                continue
+            if p.vy < -40 or now < p.stack_block_until:
+                continue
+            best = None
+            for q in pets:
+                if q is p or q.dragging:
+                    continue
+                if self.stacked_above(q, p):
+                    continue
+                if p.prev_y > q.top + 10.0:
+                    continue
+                if p.y < q.top - 1.0:
+                    continue
+                ox = min(p.right, q.right) - max(p.left, q.left)
+                if ox <= 0.0:
+                    continue
+                if abs(p.x - q.x) > q.w * 0.95:
+                    continue
+                if best is None or q.top < best.top:
+                    best = q
+            if best is not None:
+                self._stack(p, best, max(0.0, p.vy))
+
+        # --- side collisions (a whole stack is moved as one body) ---
+        roots = [p for p in pets if p.stacked_on is None and not p.dragging]
+        for i in range(len(roots)):
+            a = roots[i]
+            for j in range(i + 1, len(roots)):
+                b = roots[j]
+                ox = min(a.right, b.right) - max(a.left, b.left)
+                if ox <= 6:
+                    continue
+                oy = min(a.y, b.y) - max(a.top, b.top)
+                if oy <= 0:
+                    continue
+                ma = self.chain_mass(a)
+                mb = self.chain_mass(b)
+                total = ma + mb
+                sign = 1.0 if b.x >= a.x else -1.0
+                a.x -= sign * ox * (mb / total)
+                b.x += sign * ox * (ma / total)
+                va, vb = a.vx * sign, b.vx * sign
+                closing = va - vb
+                if closing > 0:
+                    na = ((ma - mb) * va + 2 * mb * vb) / total * 0.8
+                    nb = ((mb - ma) * vb + 2 * ma * va) / total * 0.8
+                    a.vx, b.vx = na * sign, nb * sign
+                if closing > 45 and now - max(a.last_collision, b.last_collision) > 0.18:
+                    for p in (a, b):
+                        if p.state in ("walk", "idle", "jump"):
+                            p.state = "pet" if p.kind in MAIN_KINDS else "happy"
+                            p.state_until = now + 0.5
+                            p.then_state = "idle"
+                            p.then_dur = random.uniform(0.5, 1.4)
+                            p.vy = min(p.vy, -random.uniform(70, 120))
+                    self.bump(a, b, 0)
+
+        # --- fast drag: slam one pet into another -> knockback + dizzy ---
+        for d in pets:
+            if not d.dragging:
+                continue
+            # a fresh grab (or a tiny nudge while selecting a pet) must not
+            # count as a slam: the pet has to be dragged a real distance first
+            if now - d.drag_start_t < 0.14 or d.drag_travel < 42.0:
+                continue
+            if abs(d.vx) < 220.0 and abs(d.drag_acc) < 900.0:
+                continue
+            for o in pets:
+                if o is d or o.dragging:
+                    continue
+                if self.stacked_above(o, d):
+                    continue
+                if now < o.knock_cd:
+                    continue
+                if not self._drag_hit(d, o):
+                    continue
+                direction = 1 if o.x >= d.x else -1
+                speed = max(0.0, d.vx * direction)
+                if speed < 220.0:
+                    continue
+                accel = max(120.0, d.drag_acc * direction) if d.drag_acc * direction > 0 else 0.0
+                power = speed + 0.30 * accel
+                if power < 360.0:
+                    continue
+                if self.knock(o, direction, power, d):
+                    d.vx *= 0.55
+                    d.drag_prev_vx = d.vx
+                    d.drag_acc = 0.0
+
+        # --- stacked pets follow their base (bases first, then layers above) ---
+        stacked = [p for p in pets if p.stacked_on is not None]
+
+        def _depth(p):
+            d = 0
+            q = p.stacked_on
+            while q is not None and d < 32:
+                d += 1
+                q = q.stacked_on
+            return d
+
+        for p in sorted(stacked, key=_depth):
+            base = p.stacked_on
+            if base is None or base not in pets or base.dragging:
+                p.stacked_on = None
+                continue
+            if base.stacked_on is p:
+                p.stacked_on = None
+                continue
+            p.x = base.x + p.rel_x
+            p.y = base.top
+            p.vx = base.vx
+            p.vy = 0.0
+
+        # --- effects ---
+        for e in self.fx:
+            e["age"] += dt
+            e["x"] += e["vx"] * dt
+            e["y"] += e["vy"] * dt
+            e["vy"] += 30.0 * dt
+        self.fx = [e for e in self.fx if e["age"] < e["life"]]
+
+        # next frame's sweep origin for dragged pets
+        for p in pets:
+            if p.dragging:
+                p.drag_prev_x = p.x
+
+    # ---- animation ----
+    def frame_for(self, p: Pet, now):
+        pose = p.state
+        if p.dragging:
+            pose = "dangle"
+        elif p.state == "dizzy":
+            pose = "flat"
+        elif p.state in ("happy", "pet") or p.state == "squash":
+            # use frames
+            pass
+        elif p.vy < -40 and p.stacked_on is None and p.state != "sleep":
+            pose = "spinHop"
+        elif p.state == "walk":
+            pose = "walk"
+        elif p.state == "sleep":
+            pose = "sleep"
+        elif p.state == "idle":
+            pose = "idle"
+        elif p.state in SHOW_POSES and p.state in self.assets.main[p.kind]:
+            pose = p.state
+        else:
+            pose = "idle"
+        if p.mini:
+            if pose == "walk":
+                return self.assets.mini[p.kind]["walkA" if int(now * 8) % 2 else "base"]
+            if pose in ("happy", "pet", "spinHop"):
+                return self.assets.mini[p.kind]["trick"]
+            return self.assets.mini[p.kind]["base"]
+        frames = self.assets.main[p.kind].get(pose) or self.assets.main[p.kind]["idle"]
+        step = POSE_FRAMES.get(pose, 0.12)
+        idx = int(p.anim_t / step) % len(frames)
+        return frames[idx]
+
+
+# ------------------------------------------------------------------ GUI ----
+class Stage(QWidget):
+    def __init__(self, app: QApplication, sim=False, screens=None):
+        super().__init__()
+        self.app = app
+        self.sim = sim
+        self.assets = Assets()
+        if screens is None:
+            screens = [s.availableGeometry() for s in app.screens()]
+        self.screens = screens
+        self.virtual = screens[0]
+        for s in screens[1:]:
+            self.virtual = self.virtual.united(s)
+        self.origin = self.virtual.topLeft()
+        now = time.monotonic()
+        self.enabled_kinds = load_enabled_kinds()
+        self.world = World(self.assets, screens, now, enabled=self.enabled_kinds)
+        self.drag_pet: Pet | None = None
+        self.press_pet: Pet | None = None
+        self.press_pos = None
+        self.drag_dx = 0.0
+        self.drag_dy = 0.0
+        self.drag_last_x = 0.0
+        self.drag_last_y = 0.0
+        self._drag_last_t = now
+        self.click_through = None
+        self._hwnd = None
+        self.last_tick = now
+        self._menu = None
+        self._dirty = []  # previous frame dirty rects
+        self._last_sig = None
+
+        self.setWindowTitle("Pixel Desktop Pet")
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_NoSystemBackground, True)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self.setGeometry(self.virtual)
+        self.setMouseTracking(False)
+
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(16)  # ~60 fps; unchanged frames are skipped cheaply
+
+    # ---- window helpers ----
+    def showEvent(self, ev):
+        super().showEvent(ev)
+        try:
+            self._hwnd = int(self.winId())
+            user32 = ctypes.windll.user32
+            user32.GetWindowLongPtrW.restype = ctypes.c_longlong
+            user32.GetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            user32.SetWindowLongPtrW.restype = ctypes.c_longlong
+            user32.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_longlong]
+            self._kill_dwm_border()
+            self.set_click_through(True)
+        except Exception:
+            self._hwnd = None
+
+    def _kill_dwm_border(self):
+        """Remove the 1px DWM frame Win11 draws around top-level windows."""
+        try:
+            dwmapi = ctypes.windll.dwmapi
+            dwmapi.DwmSetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+            dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
+            hwnd = ctypes.c_void_p(self._hwnd)
+            # DWMWA_BORDER_COLOR = 34, DWMWA_COLOR_NONE = 0xFFFFFFFE
+            color = ctypes.c_uint(0xFFFFFFFE)
+            dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(color), ctypes.sizeof(color))
+            # DWMWA_NCRENDERING_POLICY = 2, DWMNCRP_DISABLED = 2
+            policy = ctypes.c_uint(2)
+            dwmapi.DwmSetWindowAttribute(hwnd, 2, ctypes.byref(policy), ctypes.sizeof(policy))
+            # DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_DONOTROUND = 1
+            corner = ctypes.c_uint(1)
+            dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner), ctypes.sizeof(corner))
+        except Exception:
+            pass
+
+    GWL_EXSTYLE = -20
+    WS_EX_TRANSPARENT = 0x20
+    WS_EX_LAYERED = 0x80000
+    WS_EX_NOACTIVATE = 0x08000000
+    WS_EX_TOOLWINDOW = 0x80
+
+    def set_click_through(self, enabled: bool):
+        if self.sim or self._hwnd is None:
+            return
+        if self.click_through == enabled:
+            return
+        self.click_through = enabled
+        try:
+            user32 = ctypes.windll.user32
+            style = user32.GetWindowLongPtrW(self._hwnd, self.GWL_EXSTYLE)
+            style &= ~self.WS_EX_TRANSPARENT
+            if enabled:
+                style |= self.WS_EX_TRANSPARENT | self.WS_EX_LAYERED
+            user32.SetWindowLongPtrW(self._hwnd, self.GWL_EXSTYLE, style)
+            user32.SetWindowPos(self._hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010)
+        except Exception:
+            pass
+
+    # ---- main loop ----
+    def tick(self):
+        try:
+            now = time.monotonic()
+            dt = now - self.last_tick
+            self.last_tick = now
+            self.world.step(dt, now)
+            for p in self.world.pets:
+                p.anim_t += dt
+            if not self.sim:
+                # hover toggles click-through, always interactive while dragging
+                gp = QCursor.pos()
+                gx, gy = gp.x(), gp.y()
+                over = self.drag_pet is not None or self.press_pet is not None
+                if not over:
+                    for p in self.world.pets:
+                        if p.hit(gx, gy):
+                            over = True
+                            break
+                self.set_click_through(not over)
+            self._update_dirty_region(now)
+        except Exception:
+            log_error()
+
+    def _pet_dirty_rects(self):
+        ox, oy = self.origin.x(), self.origin.y()
+        rects = []
+        for p in self.world.pets:
+            anchor = META["anchor"]["mini"] if p.mini else META["anchor"]["main"]
+            w = 40 if p.mini else 96
+            h = 32 if p.mini else 84
+            rects.append(QRect(int(p.x - ox - anchor["x"]) - 26,
+                               int(p.y - oy - anchor["y"]) - 60,
+                               w + 52, h + 80))
+        for e in self.world.fx:
+            s = e.get("scale", 0.8)
+            half = int(42 * s) + 8
+            rects.append(QRect(int(e["x"] - ox) - half, int(e["y"] - oy) - half,
+                               half * 2, half * 2))
+        return rects
+
+    def _signature(self, now):
+        sig = []
+        for p in self.world.pets:
+            pm = self.world.frame_for(p, now)
+            sig.append((p.kind, round(p.x, 2), round(p.y, 2), p.facing if p.facing < 0 else 1,
+                        pm.cacheKey(), p.dragging, round(p.squash, 3)))
+        for e in self.world.fx:
+            sig.append((e["name"], round(e["x"], 1), round(e["y"], 1), round(e["age"], 2),
+                        e["life"], e["scale"]))
+        return tuple(sig)
+
+    def _update_dirty_region(self, now=None):
+        if now is None:
+            now = time.monotonic()
+        sig = self._signature(now)
+        if sig == self._last_sig:
+            return
+        self._last_sig = sig
+        cur = self._pet_dirty_rects()
+        region = QRegion()
+        for r in self._dirty:
+            region += r
+        for r in cur:
+            region += r
+        self._dirty = cur
+        if not region.isEmpty():
+            self.update(region)
+
+    # ---- paint ----
+    def paintEvent(self, ev):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, False)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
+        ox, oy = self.origin.x(), self.origin.y()
+        now = time.monotonic()
+        pets = sorted(self.world.pets, key=lambda p: (p.dragging, -p.y))
+        for p in pets:
+            pm = self.world.frame_for(p, now)
+            anchor = META["anchor"]["mini"] if p.mini else META["anchor"]["main"]
+            painter.save()
+            painter.translate(p.x - ox, p.y - oy)
+            if p.facing < 0 and (p.dragging or p.state in ("walk", "dangle")):
+                painter.scale(-1, 1)
+            sq = p.squash_scale
+            if sq < 0.999:
+                pivot_y = pm.height() - anchor["y"]
+                painter.translate(0, pivot_y)
+                painter.scale(1.0 + 0.35 * (1.0 - sq), sq)
+                painter.translate(0, -pivot_y)
+            painter.drawPixmap(QPointF(-anchor["x"], -anchor["y"]), pm)
+            painter.restore()
+        for e in self.world.fx:
+            pm, cx, cy = self.assets.fx[e["name"]]
+            frac = e["age"] / e["life"]
+            painter.setOpacity(max(0.0, 1.0 - frac * frac))
+            painter.save()
+            painter.translate(e["x"] - ox, e["y"] - oy)
+            s = e["scale"]
+            painter.scale(s, s)
+            painter.drawPixmap(QPointF(-cx, -cy), pm)
+            painter.restore()
+        painter.setOpacity(1.0)
+        painter.end()
+
+    # ---- mouse ----
+    def pet_at(self, gx, gy):
+        # stacked pets: the higher one (smaller y) wins, as it is drawn on top;
+        # side-by-side pets that overlap: the one whose body is closer to the
+        # pointer wins, so catching a pet next to a neighbour picks the right one
+        cands = [p for p in self.world.pets if p.hit(gx, gy)]
+        if not cands:
+            return None
+
+        def score(p):
+            cy = (p.top + p.y) * 0.5
+            hh = max(8.0, (p.y - p.top) * 0.5 + 8.0)
+            return (round(p.y / 4.0),
+                    ((gx - p.x) / (p.w + 8.0)) ** 2 + ((gy - cy) / hh) ** 2)
+
+        return min(cands, key=score)
+
+    def mousePressEvent(self, ev):
+        g = ev.globalPosition().toPoint()
+        p = self.pet_at(g.x(), g.y())
+        if p is None:
+            return
+        if ev.button() == Qt.LeftButton:
+            # remember the candidate only: a plain click is a tap (petting),
+            # dragging starts once the pointer really moves
+            self.press_pet = p
+            self.press_pos = g
+            self.drag_pet = None
+            self.set_click_through(False)
+            ev.accept()
+        elif ev.button() == Qt.RightButton:
+            self.open_menu(g)
+
+    def _begin_drag(self, p, g):
+        now = time.monotonic()
+        self.drag_pet = p
+        self.press_pet = None
+        self.press_pos = None
+        p.dragging = True
+        p.action = ""
+        p.next_act = now + random.uniform(1.5, 4.0)
+        p.stacked_on = None  # detach from whatever it was perched on
+        p.stack_block_until = now + 0.15
+        p.state = "dangle"
+        p.vx = 0.0
+        p.vy = 0.0
+        p.drag_acc = 0.0
+        p.drag_prev_vx = 0.0
+        p.drag_prev_x = p.x
+        p.last_drag_move_t = now
+        p.drag_start_t = now
+        p.drag_travel = 0.0
+        self.world.unstack(p, toss=True)
+        self.drag_dx = p.x - g.x()
+        self.drag_dy = p.y - g.y()
+        self.drag_last_x, self.drag_last_y = g.x(), g.y()
+        self._drag_last_t = now
+
+    def mouseMoveEvent(self, ev):
+        g = ev.globalPosition().toPoint()
+        if self.drag_pet is None:
+            p = self.press_pet
+            if p is None or p not in self.world.pets:
+                self.press_pet = None
+                self.press_pos = None
+                return
+            if self.press_pos is not None:
+                if (abs(g.x() - self.press_pos.x()) < 6 and
+                        abs(g.y() - self.press_pos.y()) < 6):
+                    return
+            self._begin_drag(p, g)
+            ev.accept()
+            return
+        p = self.drag_pet
+        if p is None:
+            return
+        now = time.monotonic()
+        dt = max(0.008, now - self._drag_last_t)
+        self._drag_last_t = now
+        nx = g.x() + self.drag_dx
+        ny = g.y() + self.drag_dy
+        # keep on the screen vertically: cannot go below floor
+        s = self.world.screen_at(nx)
+        floor_y = s.y() + s.height()
+        ny = min(ny, floor_y - 1)
+        p.drag_travel += math.hypot(nx - p.x, ny - p.y)
+        p.vx = max(-1500.0, min(1500.0, (nx - p.x) / dt))
+        p.vy = max(-1500.0, min(1500.0, (ny - p.y) / dt))
+        p.x, p.y = nx, ny
+        p.last_drag_move_t = now
+        self._update_dirty_region(now)
+        ev.accept()
+
+    def mouseReleaseEvent(self, ev):
+        p = self.drag_pet
+        if p is None:
+            q = self.press_pet
+            self.press_pet = None
+            self.press_pos = None
+            if q is not None and q in self.world.pets and not q.dragging:
+                now = time.monotonic()
+                # plain click on a pet = petting it, nothing gets moved/knocked
+                if q.stacked_on is None:
+                    q.state = "pet" if q.kind in MAIN_KINDS else "happy"
+                    q.state_until = now + 0.35
+                    q.then_state = "idle"
+                    q.then_dur = 0.6
+                    q.awake_since = now
+                    self.world.spawn_fx("heart", q.x + random.uniform(-6, 6),
+                                        q.top - 4, 0, -45, 0.8, 0.7)
+            ev.accept()
+            return
+        self.drag_pet = None
+        p.dragging = False
+        p.state = "dangle"
+        p.state_until = time.monotonic() + 5.0
+        p.then_state = None
+        # keep some throw impulse, but not absurd
+        p.vx = max(-900.0, min(900.0, p.vx * 0.45))
+        p.vy = max(-900.0, min(900.0, p.vy * 0.45))
+        p.last_drag_move_t = -10.0
+        p.stack_block_until = time.monotonic() + 0.1
+        ev.accept()
+
+    # ---- menu / tray ----
+    def set_enabled(self, kinds):
+        self.enabled_kinds = [k for k in ALL_KINDS if k in set(kinds)]
+        save_enabled_kinds(self.enabled_kinds)
+        self.world.set_enabled(self.enabled_kinds, time.monotonic())
+        if self.drag_pet is not None and self.drag_pet not in self.world.pets:
+            self.drag_pet.dragging = False
+            self.drag_pet = None
+        if self.press_pet is not None and self.press_pet not in self.world.pets:
+            self.press_pet = None
+            self.press_pos = None
+        self._last_sig = None
+
+    def toggle_kind(self, kind, checked):
+        kinds = set(self.enabled_kinds)
+        if checked:
+            kinds.add(kind)
+        else:
+            kinds.discard(kind)
+        self.set_enabled(kinds)
+
+    def build_pet_menu(self, menu):
+        sub = menu.addMenu("宠物选择")
+        holder = QWidget(sub)
+        lay = QVBoxLayout(holder)
+        lay.setContentsMargins(10, 6, 10, 6)
+        lay.setSpacing(4)
+        for kind in ALL_KINDS:
+            cb = QCheckBox(PET_LABELS.get(kind, kind), holder)
+            cb.setChecked(kind in self.enabled_kinds)
+            cb.toggled.connect(lambda checked, k=kind: self.toggle_kind(k, checked))
+            lay.addWidget(cb)
+        wa = QWidgetAction(sub)
+        wa.setDefaultWidget(holder)
+        sub.addAction(wa)
+        return sub
+
+    def open_menu(self, global_pos):
+        menu = QMenu(self)
+        act_wake = menu.addAction("全部唤醒")
+        act_party = menu.addAction("来点碰撞！")
+        self.build_pet_menu(menu)
+        menu.addSeparator()
+        act_quit = menu.addAction("退出")
+        act = menu.exec(global_pos)
+        if act is act_quit:
+            self.app.quit()
+        elif act is act_wake:
+            now = time.monotonic()
+            for p in self.world.pets:
+                if p.stacked_on:
+                    continue
+                p.state = "happy"
+                p.state_until = now + 0.5
+                p.then_state = "idle"
+                p.then_dur = 1.0
+                p.awake_since = now
+            if self.world.pets:
+                self.world.spawn_fx("heart", self.world.pets[0].x,
+                                    self.world.pets[0].top - 6, 0, -50, 1.0, 0.9)
+        elif act is act_party:
+            self.party()
+
+    def party(self):
+        now = time.monotonic()
+        pets = self.world.pets
+        if not pets:
+            return
+        for p in pets:
+            if p.stacked_on:
+                continue
+            p.state = "walk"
+            p.state_until = now + random.uniform(2.0, 4.0)
+            p.then_state = None
+            # send them toward the screen centre so they collide
+            s = self.world.screen_at(p.x)
+            centre = s.x() + s.width() / 2
+            target = centre if random.random() < 0.5 else pets[0].x
+            p.facing = 1 if target > p.x else -1
+            p.vx = WALK_SPEED[p.kind] * p.facing
+
+
+def make_tray(app: QApplication, stage: Stage):
+    icon_pm = QPixmap(str(ASSETS / META["main"]["clawd"]["idle"][0]))
+    tray = QSystemTrayIcon(QIcon(icon_pm), app)
+    tray.setToolTip("Pixel Desktop Pet")
+    menu = QMenu()
+    act_party = menu.addAction("来点碰撞！")
+    stage.build_pet_menu(menu)
+    act_quit = menu.addAction("退出")
+    act_party.triggered.connect(stage.party)
+    act_quit.triggered.connect(app.quit)
+    tray.setContextMenu(menu)
+    tray.show()
+    return tray, menu
+
+
+def selftest():
+    if not getattr(sys, "frozen", False):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    app = QApplication.instance() or QApplication(sys.argv)
+    rects = [QRect(0, 0, 1600, 900)]
+    stage = Stage(app, sim=True, screens=rects)
+    world = stage.world
+    now = time.monotonic()
+    collisions_before = world.stats["bumps"]
+    for i in range(2400):  # 40 simulated seconds
+        now += 1 / 60
+        world.step(1 / 60, now)
+        for p in world.pets:
+            p.anim_t += 1 / 60
+        frame = world.frame_for(world.pets[0], now)
+        assert frame is not None and not frame.isNull()
+        for p in world.pets:
+            assert p.y <= 900 + 0.5 or p.dragging, (p.snapshot(),)
+            assert math.isfinite(p.x) and math.isfinite(p.y)
+    # deterministic collision check: aim two pets at each other
+    a, b = world.pets[0], world.pets[1]
+    a.stacked_on = b.stacked_on = None
+    a.x, b.x = 500, 620
+    a.y = b.y = 900
+    a.vx, b.vx = 120, -120
+    a.state = b.state = "walk"
+    a.facing, b.facing = 1, -1
+    for i in range(120):
+        now += 1 / 60
+        world.step(1 / 60, now)
+        if a.vx < 0 and b.vx > 0:
+            break
+    assert world.stats["bumps"] > collisions_before, world.stats
+    # deterministic drop test: a fast fall from height must land on the pet
+    # below (stack) without side-collision bouncing
+    a, b = world.pets[0], world.pets[1]
+    world.pets = [a, b]
+    for p in (a, b):
+        p.dragging = False
+        p.stacked_on = None
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+    b.x, b.y = 1000.0, 900.0
+    a.x, a.y = 1000.0, 900.0 - b.h - 220.0
+    a.vy = 900.0
+    bumps_before_drop = world.stats["bumps"]
+    for i in range(120):
+        now += 1 / 60
+        world.step(1 / 60, now)
+    assert a.stacked_on is b, (a.snapshot(), b.snapshot())
+    assert world.stats["bumps"] == bumps_before_drop, (world.stats, bumps_before_drop)
+    # multi-layer stack: 3 pets on top of each other stay stable
+    w3 = World(world.assets, rects, now)
+    c, b, a = w3.pets[0], w3.pets[1], w3.pets[2]
+    w3.pets = [c, b, a]
+    for p in w3.pets:
+        p.vx = p.vy = 0.0
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.squash = 0.0
+        p.squash_v = 0.0
+        p.stacked_on = None
+        p.dragging = False
+        p.stack_block_until = 0.0
+        p.knock_cd = -10.0
+    c.x, c.y = 600.0, 900.0
+    a.x, a.y = 300.0, 900.0
+    b.x, b.y = 600.0, 900.0 - c.h - 160.0
+    b.vy = 600.0
+    for i in range(60):
+        now += 1 / 60
+        w3.step(1 / 60, now)
+    assert b.stacked_on is c, ("drop b", b.snapshot(), c.snapshot())
+    a.x, a.y = 600.0, b.top - 160.0
+    a.vy = 600.0
+    for i in range(60):
+        now += 1 / 60
+        w3.step(1 / 60, now)
+    assert a.stacked_on is b and b.stacked_on is c, (
+        "drop a", a.snapshot(), b.snapshot(), c.snapshot())
+    # the stack must survive a couple of seconds and squash under load
+    for i in range(120):
+        now += 1 / 60
+        w3.step(1 / 60, now)
+        w3.frame_for(a, now)
+    assert a.stacked_on is b and b.stacked_on is c, (
+        "stack broke", a.snapshot(), b.snapshot(), c.snapshot())
+    assert abs(a.x - (b.x + a.rel_x)) < 1e-3 and abs(a.y - b.top) < 1e-3, (a.snapshot(), b.snapshot())
+    assert c.load > 0.4 and c.squash > 0.03, (c.load, c.squash)
+    assert c.squash_scale < 0.99, c.squash_scale
+    # knock test: dragging into a pet at speed makes it dizzy and scatters riders
+    w4 = World(world.assets, rects, now)
+    d, o, r = w4.pets[0], w4.pets[1], w4.pets[2]
+    w4.pets = [d, o, r]
+    for p in w4.pets:
+        p.stacked_on = None
+        p.dragging = False
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.knock_cd = -10.0
+    o.x, o.y = 800.0, 900.0
+    r.x, r.y = 800.0, o.top
+    r.stacked_on = o
+    r.rel_x = 0.0
+    d.dragging = True
+    d.state = "dangle"
+    d.y = 890.0
+    d.drag_prev_x = 700.0
+    d.x = 760.0
+    d.vx = 1300.0
+    d.drag_prev_vx = 0.0
+    d.drag_acc = 2500.0
+    d.last_drag_move_t = now
+    knocks_before = w4.stats["knocks"]
+    # a tiny nudge right after grabbing (just selecting the pet) is NOT a slam
+    d.drag_start_t = now - 0.05
+    d.drag_travel = 4.0
+    w4.step(1 / 60, now)
+    assert w4.stats["knocks"] == knocks_before, w4.stats
+    assert o.state != "dizzy", o.snapshot()
+    # now a real drag: moved far enough and fast toward the target
+    now += 1 / 60
+    d.x, d.y = 760.0, 890.0
+    d.vx = 1300.0
+    d.drag_prev_vx = 0.0
+    d.drag_acc = 2500.0
+    d.last_drag_move_t = now
+    d.drag_prev_x = 700.0
+    d.drag_start_t = now - 0.6
+    d.drag_travel = 600.0
+    w4.step(1 / 60, now)
+    assert w4.stats["knocks"] == knocks_before + 1, w4.stats
+    assert o.state == "dizzy", o.snapshot()
+    assert r.stacked_on is None, r.snapshot()
+    assert o.vx > 0 and r.vx > 0, (o.vx, r.vx)
+    for i in range(200):
+        now += 1 / 60
+        w4.step(1 / 60, now)
+    assert o.state in ("idle", "walk", "jump", "pet", "happy", "sleep"), o.state
+    # pet selection: disable some kinds, then re-enable all
+    w5 = World(world.assets, rects, now)
+    w5.set_enabled(["clawd", "cat"], now)
+    assert sorted(p.kind for p in w5.pets) == ["cat", "clawd"], [p.kind for p in w5.pets]
+    for i in range(60):
+        now += 1 / 60
+        w5.step(1 / 60, now)
+    w5.set_enabled(ALL_KINDS, now)
+    assert sorted(p.kind for p in w5.pets) == sorted(ALL_KINDS), [p.kind for p in w5.pets]
+    # side-by-side pick: clicking the right half of the overlap picks the
+    # pet the pointer is actually closer to
+    p6 = World(world.assets, rects, now)
+    s1, s2 = p6.pets[0], p6.pets[1]
+    p6.pets = [s1, s2]
+    for p in (s1, s2):
+        p.y = 900.0
+        p.state = "idle"
+        p.state_until = now + 100.0
+    s1.x = 500.0
+    s2.x = 500.0 + s1.w + s2.w - 6.0  # touching, slightly overlapping
+    old_world = stage.world
+    stage.world = p6
+    # points inside the tiny overlap band: the left edge belongs to s1,
+    # the right edge to s2
+    gx = s2.x - s2.w - 2.0
+    assert stage.pet_at(gx, 890.0) is s1, (gx, stage.pet_at(gx, 890.0))
+    gx = s1.x + s1.w + 4.0
+    assert stage.pet_at(gx, 890.0) is s2, (gx, stage.pet_at(gx, 890.0))
+    stage.world = old_world
+    msg = f"selftest OK {world.stats} pets: {[p.kind for p in world.pets]}"
+    try:
+        (DATA_DIR / "selftest.txt").write_text(msg + "\n", encoding="utf-8")
+    except Exception:
+        pass
+    if sys.stdout is not None:
+        print(msg)
+
+
+def main():
+    sys.excepthook = lambda *a: log_error()
+    if "--selftest" in sys.argv:
+        selftest()
+        return
+    if "--smoke" not in sys.argv and acquire_single_instance() is None:
+        return  # already running: silently exit
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    stage = Stage(app, sim=False)
+    stage.show()
+    tray = None
+    if QSystemTrayIcon.isSystemTrayAvailable():
+        tray, _menu = make_tray(app, stage)
+    if "--smoke" in sys.argv:
+        QTimer.singleShot(3500, app.quit)
+    app.exec()
+    if tray is not None:
+        tray.hide()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1155 @@
+{
+ "main": {
+  "clawd": {
+   "idle": [
+    "main_clawd_idle_0.png",
+    "main_clawd_idle_1.png",
+    "main_clawd_idle_2.png",
+    "main_clawd_idle_3.png",
+    "main_clawd_idle_4.png",
+    "main_clawd_idle_5.png",
+    "main_clawd_idle_6.png",
+    "main_clawd_idle_7.png"
+   ],
+   "walk": [
+    "main_clawd_walk_0.png",
+    "main_clawd_walk_1.png",
+    "main_clawd_walk_2.png",
+    "main_clawd_walk_3.png",
+    "main_clawd_walk_4.png",
+    "main_clawd_walk_5.png",
+    "main_clawd_walk_6.png",
+    "main_clawd_walk_7.png"
+   ],
+   "happy": [
+    "main_clawd_happy_0.png",
+    "main_clawd_happy_1.png",
+    "main_clawd_happy_2.png",
+    "main_clawd_happy_3.png"
+   ],
+   "pet": [
+    "main_clawd_pet_0.png",
+    "main_clawd_pet_1.png"
+   ],
+   "sleep": [
+    "main_clawd_sleep_0.png",
+    "main_clawd_sleep_1.png",
+    "main_clawd_sleep_2.png",
+    "main_clawd_sleep_3.png"
+   ],
+   "dangle": [
+    "main_clawd_dangle_0.png",
+    "main_clawd_dangle_1.png",
+    "main_clawd_dangle_2.png",
+    "main_clawd_dangle_3.png"
+   ],
+   "spinHop": [
+    "main_clawd_spinHop_0.png",
+    "main_clawd_spinHop_1.png",
+    "main_clawd_spinHop_2.png",
+    "main_clawd_spinHop_3.png"
+   ],
+   "squash": [
+    "main_clawd_squash_0.png"
+   ],
+   "flat": [
+    "main_clawd_flat_0.png",
+    "main_clawd_flat_1.png"
+   ],
+   "wave": [
+    "main_clawd_wave_0.png",
+    "main_clawd_wave_1.png",
+    "main_clawd_wave_2.png",
+    "main_clawd_wave_3.png",
+    "main_clawd_wave_4.png",
+    "main_clawd_wave_5.png",
+    "main_clawd_wave_6.png",
+    "main_clawd_wave_7.png",
+    "main_clawd_wave_8.png",
+    "main_clawd_wave_9.png",
+    "main_clawd_wave_10.png",
+    "main_clawd_wave_11.png",
+    "main_clawd_wave_12.png",
+    "main_clawd_wave_13.png",
+    "main_clawd_wave_14.png"
+   ],
+   "yawn": [
+    "main_clawd_yawn_0.png",
+    "main_clawd_yawn_1.png",
+    "main_clawd_yawn_2.png",
+    "main_clawd_yawn_3.png",
+    "main_clawd_yawn_4.png",
+    "main_clawd_yawn_5.png",
+    "main_clawd_yawn_6.png",
+    "main_clawd_yawn_7.png",
+    "main_clawd_yawn_8.png",
+    "main_clawd_yawn_9.png",
+    "main_clawd_yawn_10.png",
+    "main_clawd_yawn_11.png",
+    "main_clawd_yawn_12.png"
+   ],
+   "stretch": [
+    "main_clawd_stretch_0.png",
+    "main_clawd_stretch_1.png"
+   ],
+   "cheerSticks": [
+    "main_clawd_cheerSticks_0.png",
+    "main_clawd_cheerSticks_1.png",
+    "main_clawd_cheerSticks_2.png",
+    "main_clawd_cheerSticks_3.png"
+   ],
+   "rickroll": [
+    "main_clawd_rickroll_0.png",
+    "main_clawd_rickroll_1.png",
+    "main_clawd_rickroll_2.png",
+    "main_clawd_rickroll_3.png",
+    "main_clawd_rickroll_4.png",
+    "main_clawd_rickroll_5.png",
+    "main_clawd_rickroll_6.png",
+    "main_clawd_rickroll_7.png",
+    "main_clawd_rickroll_8.png",
+    "main_clawd_rickroll_9.png",
+    "main_clawd_rickroll_10.png",
+    "main_clawd_rickroll_11.png",
+    "main_clawd_rickroll_12.png",
+    "main_clawd_rickroll_13.png",
+    "main_clawd_rickroll_14.png",
+    "main_clawd_rickroll_15.png",
+    "main_clawd_rickroll_16.png",
+    "main_clawd_rickroll_17.png",
+    "main_clawd_rickroll_18.png",
+    "main_clawd_rickroll_19.png",
+    "main_clawd_rickroll_20.png",
+    "main_clawd_rickroll_21.png",
+    "main_clawd_rickroll_22.png",
+    "main_clawd_rickroll_23.png",
+    "main_clawd_rickroll_24.png",
+    "main_clawd_rickroll_25.png",
+    "main_clawd_rickroll_26.png",
+    "main_clawd_rickroll_27.png",
+    "main_clawd_rickroll_28.png",
+    "main_clawd_rickroll_29.png",
+    "main_clawd_rickroll_30.png",
+    "main_clawd_rickroll_31.png",
+    "main_clawd_rickroll_32.png",
+    "main_clawd_rickroll_33.png",
+    "main_clawd_rickroll_34.png",
+    "main_clawd_rickroll_35.png"
+   ],
+   "angry": [
+    "main_clawd_angry_0.png",
+    "main_clawd_angry_1.png"
+   ],
+   "sulk": [
+    "main_clawd_sulk_0.png",
+    "main_clawd_sulk_1.png"
+   ],
+   "jiggle": [
+    "main_clawd_jiggle_0.png",
+    "main_clawd_jiggle_1.png",
+    "main_clawd_jiggle_2.png"
+   ],
+   "salute": [
+    "main_clawd_salute_0.png",
+    "main_clawd_salute_1.png"
+   ],
+   "groom": [
+    "main_clawd_groom_0.png",
+    "main_clawd_groom_1.png"
+   ],
+   "nightSip": [
+    "main_clawd_nightSip_0.png",
+    "main_clawd_nightSip_1.png"
+   ],
+   "feedCoffee": [
+    "main_clawd_feedCoffee_0.png",
+    "main_clawd_feedCoffee_1.png"
+   ],
+   "feedDonut": [
+    "main_clawd_feedDonut_0.png",
+    "main_clawd_feedDonut_1.png",
+    "main_clawd_feedDonut_2.png",
+    "main_clawd_feedDonut_3.png",
+    "main_clawd_feedDonut_4.png",
+    "main_clawd_feedDonut_5.png",
+    "main_clawd_feedDonut_6.png",
+    "main_clawd_feedDonut_7.png",
+    "main_clawd_feedDonut_8.png",
+    "main_clawd_feedDonut_9.png",
+    "main_clawd_feedDonut_10.png",
+    "main_clawd_feedDonut_11.png"
+   ],
+   "peek": [
+    "main_clawd_peek_0.png",
+    "main_clawd_peek_1.png",
+    "main_clawd_peek_2.png",
+    "main_clawd_peek_3.png"
+   ],
+   "worry": [
+    "main_clawd_worry_0.png",
+    "main_clawd_worry_1.png"
+   ],
+   "tilt": [
+    "main_clawd_tilt_0.png",
+    "main_clawd_tilt_1.png"
+   ],
+   "wow": [
+    "main_clawd_wow_0.png",
+    "main_clawd_wow_1.png"
+   ],
+   "balance": [
+    "main_clawd_balance_0.png",
+    "main_clawd_balance_1.png"
+   ],
+   "carry": [
+    "main_clawd_carry_0.png",
+    "main_clawd_carry_1.png"
+   ],
+   "eat": [
+    "main_clawd_eat_0.png",
+    "main_clawd_eat_1.png",
+    "main_clawd_eat_2.png",
+    "main_clawd_eat_3.png",
+    "main_clawd_eat_4.png",
+    "main_clawd_eat_5.png",
+    "main_clawd_eat_6.png",
+    "main_clawd_eat_7.png",
+    "main_clawd_eat_8.png",
+    "main_clawd_eat_9.png",
+    "main_clawd_eat_10.png",
+    "main_clawd_eat_11.png",
+    "main_clawd_eat_12.png",
+    "main_clawd_eat_13.png",
+    "main_clawd_eat_14.png",
+    "main_clawd_eat_15.png",
+    "main_clawd_eat_16.png",
+    "main_clawd_eat_17.png",
+    "main_clawd_eat_18.png",
+    "main_clawd_eat_19.png",
+    "main_clawd_eat_20.png",
+    "main_clawd_eat_21.png",
+    "main_clawd_eat_22.png",
+    "main_clawd_eat_23.png"
+   ],
+   "eatFish": [
+    "main_clawd_eatFish_0.png",
+    "main_clawd_eatFish_1.png",
+    "main_clawd_eatFish_2.png",
+    "main_clawd_eatFish_3.png",
+    "main_clawd_eatFish_4.png",
+    "main_clawd_eatFish_5.png",
+    "main_clawd_eatFish_6.png",
+    "main_clawd_eatFish_7.png",
+    "main_clawd_eatFish_8.png",
+    "main_clawd_eatFish_9.png",
+    "main_clawd_eatFish_10.png",
+    "main_clawd_eatFish_11.png",
+    "main_clawd_eatFish_12.png",
+    "main_clawd_eatFish_13.png",
+    "main_clawd_eatFish_14.png",
+    "main_clawd_eatFish_15.png",
+    "main_clawd_eatFish_16.png",
+    "main_clawd_eatFish_17.png",
+    "main_clawd_eatFish_18.png",
+    "main_clawd_eatFish_19.png",
+    "main_clawd_eatFish_20.png",
+    "main_clawd_eatFish_21.png"
+   ],
+   "catStretch": [
+    "main_clawd_catStretch_0.png",
+    "main_clawd_catStretch_1.png",
+    "main_clawd_catStretch_2.png",
+    "main_clawd_catStretch_3.png",
+    "main_clawd_catStretch_4.png",
+    "main_clawd_catStretch_5.png",
+    "main_clawd_catStretch_6.png",
+    "main_clawd_catStretch_7.png",
+    "main_clawd_catStretch_8.png",
+    "main_clawd_catStretch_9.png",
+    "main_clawd_catStretch_10.png",
+    "main_clawd_catStretch_11.png",
+    "main_clawd_catStretch_12.png",
+    "main_clawd_catStretch_13.png",
+    "main_clawd_catStretch_14.png",
+    "main_clawd_catStretch_15.png",
+    "main_clawd_catStretch_16.png",
+    "main_clawd_catStretch_17.png",
+    "main_clawd_catStretch_18.png",
+    "main_clawd_catStretch_19.png"
+   ]
+  },
+  "cat": {
+   "idle": [
+    "main_cat_idle_0.png",
+    "main_cat_idle_1.png",
+    "main_cat_idle_2.png",
+    "main_cat_idle_3.png",
+    "main_cat_idle_4.png",
+    "main_cat_idle_5.png",
+    "main_cat_idle_6.png",
+    "main_cat_idle_7.png"
+   ],
+   "walk": [
+    "main_cat_walk_0.png",
+    "main_cat_walk_1.png",
+    "main_cat_walk_2.png",
+    "main_cat_walk_3.png",
+    "main_cat_walk_4.png",
+    "main_cat_walk_5.png",
+    "main_cat_walk_6.png",
+    "main_cat_walk_7.png"
+   ],
+   "happy": [
+    "main_cat_happy_0.png",
+    "main_cat_happy_1.png",
+    "main_cat_happy_2.png",
+    "main_cat_happy_3.png"
+   ],
+   "pet": [
+    "main_cat_pet_0.png",
+    "main_cat_pet_1.png"
+   ],
+   "sleep": [
+    "main_cat_sleep_0.png",
+    "main_cat_sleep_1.png",
+    "main_cat_sleep_2.png",
+    "main_cat_sleep_3.png"
+   ],
+   "dangle": [
+    "main_cat_dangle_0.png",
+    "main_cat_dangle_1.png",
+    "main_cat_dangle_2.png",
+    "main_cat_dangle_3.png"
+   ],
+   "spinHop": [
+    "main_cat_spinHop_0.png",
+    "main_cat_spinHop_1.png",
+    "main_cat_spinHop_2.png",
+    "main_cat_spinHop_3.png"
+   ],
+   "squash": [
+    "main_cat_squash_0.png"
+   ],
+   "flat": [
+    "main_cat_flat_0.png",
+    "main_cat_flat_1.png"
+   ],
+   "wave": [
+    "main_cat_wave_0.png",
+    "main_cat_wave_1.png",
+    "main_cat_wave_2.png",
+    "main_cat_wave_3.png",
+    "main_cat_wave_4.png",
+    "main_cat_wave_5.png",
+    "main_cat_wave_6.png",
+    "main_cat_wave_7.png",
+    "main_cat_wave_8.png",
+    "main_cat_wave_9.png",
+    "main_cat_wave_10.png",
+    "main_cat_wave_11.png",
+    "main_cat_wave_12.png",
+    "main_cat_wave_13.png",
+    "main_cat_wave_14.png"
+   ],
+   "yawn": [
+    "main_cat_yawn_0.png",
+    "main_cat_yawn_1.png",
+    "main_cat_yawn_2.png",
+    "main_cat_yawn_3.png",
+    "main_cat_yawn_4.png",
+    "main_cat_yawn_5.png",
+    "main_cat_yawn_6.png",
+    "main_cat_yawn_7.png",
+    "main_cat_yawn_8.png",
+    "main_cat_yawn_9.png",
+    "main_cat_yawn_10.png",
+    "main_cat_yawn_11.png",
+    "main_cat_yawn_12.png"
+   ],
+   "stretch": [
+    "main_cat_stretch_0.png",
+    "main_cat_stretch_1.png"
+   ],
+   "cheerSticks": [
+    "main_cat_cheerSticks_0.png",
+    "main_cat_cheerSticks_1.png",
+    "main_cat_cheerSticks_2.png",
+    "main_cat_cheerSticks_3.png"
+   ],
+   "rickroll": [
+    "main_cat_rickroll_0.png",
+    "main_cat_rickroll_1.png",
+    "main_cat_rickroll_2.png",
+    "main_cat_rickroll_3.png",
+    "main_cat_rickroll_4.png",
+    "main_cat_rickroll_5.png",
+    "main_cat_rickroll_6.png",
+    "main_cat_rickroll_7.png",
+    "main_cat_rickroll_8.png",
+    "main_cat_rickroll_9.png",
+    "main_cat_rickroll_10.png",
+    "main_cat_rickroll_11.png",
+    "main_cat_rickroll_12.png",
+    "main_cat_rickroll_13.png",
+    "main_cat_rickroll_14.png",
+    "main_cat_rickroll_15.png",
+    "main_cat_rickroll_16.png",
+    "main_cat_rickroll_17.png",
+    "main_cat_rickroll_18.png",
+    "main_cat_rickroll_19.png",
+    "main_cat_rickroll_20.png",
+    "main_cat_rickroll_21.png",
+    "main_cat_rickroll_22.png",
+    "main_cat_rickroll_23.png",
+    "main_cat_rickroll_24.png",
+    "main_cat_rickroll_25.png",
+    "main_cat_rickroll_26.png",
+    "main_cat_rickroll_27.png",
+    "main_cat_rickroll_28.png",
+    "main_cat_rickroll_29.png",
+    "main_cat_rickroll_30.png",
+    "main_cat_rickroll_31.png",
+    "main_cat_rickroll_32.png",
+    "main_cat_rickroll_33.png",
+    "main_cat_rickroll_34.png",
+    "main_cat_rickroll_35.png"
+   ],
+   "angry": [
+    "main_cat_angry_0.png",
+    "main_cat_angry_1.png"
+   ],
+   "sulk": [
+    "main_cat_sulk_0.png",
+    "main_cat_sulk_1.png"
+   ],
+   "jiggle": [
+    "main_cat_jiggle_0.png",
+    "main_cat_jiggle_1.png",
+    "main_cat_jiggle_2.png"
+   ],
+   "salute": [
+    "main_cat_salute_0.png",
+    "main_cat_salute_1.png"
+   ],
+   "groom": [
+    "main_cat_groom_0.png",
+    "main_cat_groom_1.png"
+   ],
+   "nightSip": [
+    "main_cat_nightSip_0.png",
+    "main_cat_nightSip_1.png"
+   ],
+   "feedCoffee": [
+    "main_cat_feedCoffee_0.png",
+    "main_cat_feedCoffee_1.png"
+   ],
+   "feedDonut": [
+    "main_cat_feedDonut_0.png",
+    "main_cat_feedDonut_1.png",
+    "main_cat_feedDonut_2.png",
+    "main_cat_feedDonut_3.png",
+    "main_cat_feedDonut_4.png",
+    "main_cat_feedDonut_5.png",
+    "main_cat_feedDonut_6.png",
+    "main_cat_feedDonut_7.png",
+    "main_cat_feedDonut_8.png",
+    "main_cat_feedDonut_9.png",
+    "main_cat_feedDonut_10.png",
+    "main_cat_feedDonut_11.png"
+   ],
+   "peek": [
+    "main_cat_peek_0.png",
+    "main_cat_peek_1.png",
+    "main_cat_peek_2.png",
+    "main_cat_peek_3.png"
+   ],
+   "worry": [
+    "main_cat_worry_0.png",
+    "main_cat_worry_1.png"
+   ],
+   "tilt": [
+    "main_cat_tilt_0.png",
+    "main_cat_tilt_1.png"
+   ],
+   "wow": [
+    "main_cat_wow_0.png",
+    "main_cat_wow_1.png"
+   ],
+   "balance": [
+    "main_cat_balance_0.png",
+    "main_cat_balance_1.png"
+   ],
+   "carry": [
+    "main_cat_carry_0.png",
+    "main_cat_carry_1.png"
+   ],
+   "eat": [
+    "main_cat_eat_0.png",
+    "main_cat_eat_1.png",
+    "main_cat_eat_2.png",
+    "main_cat_eat_3.png",
+    "main_cat_eat_4.png",
+    "main_cat_eat_5.png",
+    "main_cat_eat_6.png",
+    "main_cat_eat_7.png",
+    "main_cat_eat_8.png",
+    "main_cat_eat_9.png",
+    "main_cat_eat_10.png",
+    "main_cat_eat_11.png",
+    "main_cat_eat_12.png",
+    "main_cat_eat_13.png",
+    "main_cat_eat_14.png",
+    "main_cat_eat_15.png",
+    "main_cat_eat_16.png",
+    "main_cat_eat_17.png",
+    "main_cat_eat_18.png",
+    "main_cat_eat_19.png",
+    "main_cat_eat_20.png",
+    "main_cat_eat_21.png",
+    "main_cat_eat_22.png",
+    "main_cat_eat_23.png"
+   ],
+   "eatFish": [
+    "main_cat_eatFish_0.png",
+    "main_cat_eatFish_1.png",
+    "main_cat_eatFish_2.png",
+    "main_cat_eatFish_3.png",
+    "main_cat_eatFish_4.png",
+    "main_cat_eatFish_5.png",
+    "main_cat_eatFish_6.png",
+    "main_cat_eatFish_7.png",
+    "main_cat_eatFish_8.png",
+    "main_cat_eatFish_9.png",
+    "main_cat_eatFish_10.png",
+    "main_cat_eatFish_11.png",
+    "main_cat_eatFish_12.png",
+    "main_cat_eatFish_13.png",
+    "main_cat_eatFish_14.png",
+    "main_cat_eatFish_15.png",
+    "main_cat_eatFish_16.png",
+    "main_cat_eatFish_17.png",
+    "main_cat_eatFish_18.png",
+    "main_cat_eatFish_19.png",
+    "main_cat_eatFish_20.png",
+    "main_cat_eatFish_21.png"
+   ],
+   "catStretch": [
+    "main_cat_catStretch_0.png",
+    "main_cat_catStretch_1.png",
+    "main_cat_catStretch_2.png",
+    "main_cat_catStretch_3.png",
+    "main_cat_catStretch_4.png",
+    "main_cat_catStretch_5.png",
+    "main_cat_catStretch_6.png",
+    "main_cat_catStretch_7.png",
+    "main_cat_catStretch_8.png",
+    "main_cat_catStretch_9.png",
+    "main_cat_catStretch_10.png",
+    "main_cat_catStretch_11.png",
+    "main_cat_catStretch_12.png",
+    "main_cat_catStretch_13.png",
+    "main_cat_catStretch_14.png",
+    "main_cat_catStretch_15.png",
+    "main_cat_catStretch_16.png",
+    "main_cat_catStretch_17.png",
+    "main_cat_catStretch_18.png",
+    "main_cat_catStretch_19.png"
+   ]
+  },
+  "dragon": {
+   "idle": [
+    "main_dragon_idle_0.png",
+    "main_dragon_idle_1.png",
+    "main_dragon_idle_2.png",
+    "main_dragon_idle_3.png",
+    "main_dragon_idle_4.png",
+    "main_dragon_idle_5.png",
+    "main_dragon_idle_6.png",
+    "main_dragon_idle_7.png"
+   ],
+   "walk": [
+    "main_dragon_walk_0.png",
+    "main_dragon_walk_1.png",
+    "main_dragon_walk_2.png",
+    "main_dragon_walk_3.png",
+    "main_dragon_walk_4.png",
+    "main_dragon_walk_5.png",
+    "main_dragon_walk_6.png",
+    "main_dragon_walk_7.png"
+   ],
+   "happy": [
+    "main_dragon_happy_0.png",
+    "main_dragon_happy_1.png",
+    "main_dragon_happy_2.png",
+    "main_dragon_happy_3.png"
+   ],
+   "pet": [
+    "main_dragon_pet_0.png",
+    "main_dragon_pet_1.png"
+   ],
+   "sleep": [
+    "main_dragon_sleep_0.png",
+    "main_dragon_sleep_1.png",
+    "main_dragon_sleep_2.png",
+    "main_dragon_sleep_3.png"
+   ],
+   "dangle": [
+    "main_dragon_dangle_0.png",
+    "main_dragon_dangle_1.png",
+    "main_dragon_dangle_2.png",
+    "main_dragon_dangle_3.png"
+   ],
+   "spinHop": [
+    "main_dragon_spinHop_0.png",
+    "main_dragon_spinHop_1.png",
+    "main_dragon_spinHop_2.png",
+    "main_dragon_spinHop_3.png"
+   ],
+   "squash": [
+    "main_dragon_squash_0.png"
+   ],
+   "flat": [
+    "main_dragon_flat_0.png",
+    "main_dragon_flat_1.png"
+   ],
+   "wave": [
+    "main_dragon_wave_0.png",
+    "main_dragon_wave_1.png",
+    "main_dragon_wave_2.png",
+    "main_dragon_wave_3.png",
+    "main_dragon_wave_4.png",
+    "main_dragon_wave_5.png",
+    "main_dragon_wave_6.png",
+    "main_dragon_wave_7.png",
+    "main_dragon_wave_8.png",
+    "main_dragon_wave_9.png",
+    "main_dragon_wave_10.png",
+    "main_dragon_wave_11.png",
+    "main_dragon_wave_12.png",
+    "main_dragon_wave_13.png",
+    "main_dragon_wave_14.png"
+   ],
+   "yawn": [
+    "main_dragon_yawn_0.png",
+    "main_dragon_yawn_1.png",
+    "main_dragon_yawn_2.png",
+    "main_dragon_yawn_3.png",
+    "main_dragon_yawn_4.png",
+    "main_dragon_yawn_5.png",
+    "main_dragon_yawn_6.png",
+    "main_dragon_yawn_7.png",
+    "main_dragon_yawn_8.png",
+    "main_dragon_yawn_9.png",
+    "main_dragon_yawn_10.png",
+    "main_dragon_yawn_11.png",
+    "main_dragon_yawn_12.png"
+   ],
+   "stretch": [
+    "main_dragon_stretch_0.png",
+    "main_dragon_stretch_1.png"
+   ],
+   "cheerSticks": [
+    "main_dragon_cheerSticks_0.png",
+    "main_dragon_cheerSticks_1.png",
+    "main_dragon_cheerSticks_2.png",
+    "main_dragon_cheerSticks_3.png"
+   ],
+   "rickroll": [
+    "main_dragon_rickroll_0.png",
+    "main_dragon_rickroll_1.png",
+    "main_dragon_rickroll_2.png",
+    "main_dragon_rickroll_3.png",
+    "main_dragon_rickroll_4.png",
+    "main_dragon_rickroll_5.png",
+    "main_dragon_rickroll_6.png",
+    "main_dragon_rickroll_7.png",
+    "main_dragon_rickroll_8.png",
+    "main_dragon_rickroll_9.png",
+    "main_dragon_rickroll_10.png",
+    "main_dragon_rickroll_11.png",
+    "main_dragon_rickroll_12.png",
+    "main_dragon_rickroll_13.png",
+    "main_dragon_rickroll_14.png",
+    "main_dragon_rickroll_15.png",
+    "main_dragon_rickroll_16.png",
+    "main_dragon_rickroll_17.png",
+    "main_dragon_rickroll_18.png",
+    "main_dragon_rickroll_19.png",
+    "main_dragon_rickroll_20.png",
+    "main_dragon_rickroll_21.png",
+    "main_dragon_rickroll_22.png",
+    "main_dragon_rickroll_23.png",
+    "main_dragon_rickroll_24.png",
+    "main_dragon_rickroll_25.png",
+    "main_dragon_rickroll_26.png",
+    "main_dragon_rickroll_27.png",
+    "main_dragon_rickroll_28.png",
+    "main_dragon_rickroll_29.png",
+    "main_dragon_rickroll_30.png",
+    "main_dragon_rickroll_31.png",
+    "main_dragon_rickroll_32.png",
+    "main_dragon_rickroll_33.png",
+    "main_dragon_rickroll_34.png",
+    "main_dragon_rickroll_35.png"
+   ],
+   "angry": [
+    "main_dragon_angry_0.png",
+    "main_dragon_angry_1.png"
+   ],
+   "sulk": [
+    "main_dragon_sulk_0.png",
+    "main_dragon_sulk_1.png"
+   ],
+   "jiggle": [
+    "main_dragon_jiggle_0.png",
+    "main_dragon_jiggle_1.png",
+    "main_dragon_jiggle_2.png"
+   ],
+   "salute": [
+    "main_dragon_salute_0.png",
+    "main_dragon_salute_1.png"
+   ],
+   "groom": [
+    "main_dragon_groom_0.png",
+    "main_dragon_groom_1.png"
+   ],
+   "nightSip": [
+    "main_dragon_nightSip_0.png",
+    "main_dragon_nightSip_1.png"
+   ],
+   "feedCoffee": [
+    "main_dragon_feedCoffee_0.png",
+    "main_dragon_feedCoffee_1.png"
+   ],
+   "feedDonut": [
+    "main_dragon_feedDonut_0.png",
+    "main_dragon_feedDonut_1.png",
+    "main_dragon_feedDonut_2.png",
+    "main_dragon_feedDonut_3.png",
+    "main_dragon_feedDonut_4.png",
+    "main_dragon_feedDonut_5.png",
+    "main_dragon_feedDonut_6.png",
+    "main_dragon_feedDonut_7.png",
+    "main_dragon_feedDonut_8.png",
+    "main_dragon_feedDonut_9.png",
+    "main_dragon_feedDonut_10.png",
+    "main_dragon_feedDonut_11.png"
+   ],
+   "peek": [
+    "main_dragon_peek_0.png",
+    "main_dragon_peek_1.png",
+    "main_dragon_peek_2.png",
+    "main_dragon_peek_3.png"
+   ],
+   "worry": [
+    "main_dragon_worry_0.png",
+    "main_dragon_worry_1.png"
+   ],
+   "tilt": [
+    "main_dragon_tilt_0.png",
+    "main_dragon_tilt_1.png"
+   ],
+   "wow": [
+    "main_dragon_wow_0.png",
+    "main_dragon_wow_1.png"
+   ],
+   "balance": [
+    "main_dragon_balance_0.png",
+    "main_dragon_balance_1.png"
+   ],
+   "carry": [
+    "main_dragon_carry_0.png",
+    "main_dragon_carry_1.png"
+   ],
+   "eat": [
+    "main_dragon_eat_0.png",
+    "main_dragon_eat_1.png",
+    "main_dragon_eat_2.png",
+    "main_dragon_eat_3.png",
+    "main_dragon_eat_4.png",
+    "main_dragon_eat_5.png",
+    "main_dragon_eat_6.png",
+    "main_dragon_eat_7.png",
+    "main_dragon_eat_8.png",
+    "main_dragon_eat_9.png",
+    "main_dragon_eat_10.png",
+    "main_dragon_eat_11.png",
+    "main_dragon_eat_12.png",
+    "main_dragon_eat_13.png",
+    "main_dragon_eat_14.png",
+    "main_dragon_eat_15.png",
+    "main_dragon_eat_16.png",
+    "main_dragon_eat_17.png",
+    "main_dragon_eat_18.png",
+    "main_dragon_eat_19.png",
+    "main_dragon_eat_20.png",
+    "main_dragon_eat_21.png",
+    "main_dragon_eat_22.png",
+    "main_dragon_eat_23.png"
+   ],
+   "eatFish": [
+    "main_dragon_eatFish_0.png",
+    "main_dragon_eatFish_1.png",
+    "main_dragon_eatFish_2.png",
+    "main_dragon_eatFish_3.png",
+    "main_dragon_eatFish_4.png",
+    "main_dragon_eatFish_5.png",
+    "main_dragon_eatFish_6.png",
+    "main_dragon_eatFish_7.png",
+    "main_dragon_eatFish_8.png",
+    "main_dragon_eatFish_9.png",
+    "main_dragon_eatFish_10.png",
+    "main_dragon_eatFish_11.png",
+    "main_dragon_eatFish_12.png",
+    "main_dragon_eatFish_13.png",
+    "main_dragon_eatFish_14.png",
+    "main_dragon_eatFish_15.png",
+    "main_dragon_eatFish_16.png",
+    "main_dragon_eatFish_17.png",
+    "main_dragon_eatFish_18.png",
+    "main_dragon_eatFish_19.png",
+    "main_dragon_eatFish_20.png",
+    "main_dragon_eatFish_21.png"
+   ],
+   "catStretch": [
+    "main_dragon_catStretch_0.png",
+    "main_dragon_catStretch_1.png",
+    "main_dragon_catStretch_2.png",
+    "main_dragon_catStretch_3.png",
+    "main_dragon_catStretch_4.png",
+    "main_dragon_catStretch_5.png",
+    "main_dragon_catStretch_6.png",
+    "main_dragon_catStretch_7.png",
+    "main_dragon_catStretch_8.png",
+    "main_dragon_catStretch_9.png",
+    "main_dragon_catStretch_10.png",
+    "main_dragon_catStretch_11.png",
+    "main_dragon_catStretch_12.png",
+    "main_dragon_catStretch_13.png",
+    "main_dragon_catStretch_14.png",
+    "main_dragon_catStretch_15.png",
+    "main_dragon_catStretch_16.png",
+    "main_dragon_catStretch_17.png",
+    "main_dragon_catStretch_18.png",
+    "main_dragon_catStretch_19.png"
+   ]
+  },
+  "whale": {
+   "idle": [
+    "main_whale_idle_0.png",
+    "main_whale_idle_1.png",
+    "main_whale_idle_2.png",
+    "main_whale_idle_3.png",
+    "main_whale_idle_4.png",
+    "main_whale_idle_5.png",
+    "main_whale_idle_6.png",
+    "main_whale_idle_7.png"
+   ],
+   "walk": [
+    "main_whale_walk_0.png",
+    "main_whale_walk_1.png",
+    "main_whale_walk_2.png",
+    "main_whale_walk_3.png",
+    "main_whale_walk_4.png",
+    "main_whale_walk_5.png",
+    "main_whale_walk_6.png",
+    "main_whale_walk_7.png"
+   ],
+   "happy": [
+    "main_whale_happy_0.png",
+    "main_whale_happy_1.png",
+    "main_whale_happy_2.png",
+    "main_whale_happy_3.png"
+   ],
+   "pet": [
+    "main_whale_pet_0.png",
+    "main_whale_pet_1.png"
+   ],
+   "sleep": [
+    "main_whale_sleep_0.png",
+    "main_whale_sleep_1.png",
+    "main_whale_sleep_2.png",
+    "main_whale_sleep_3.png"
+   ],
+   "dangle": [
+    "main_whale_dangle_0.png",
+    "main_whale_dangle_1.png",
+    "main_whale_dangle_2.png",
+    "main_whale_dangle_3.png"
+   ],
+   "spinHop": [
+    "main_whale_spinHop_0.png",
+    "main_whale_spinHop_1.png",
+    "main_whale_spinHop_2.png",
+    "main_whale_spinHop_3.png"
+   ],
+   "squash": [
+    "main_whale_squash_0.png"
+   ],
+   "flat": [
+    "main_whale_flat_0.png",
+    "main_whale_flat_1.png"
+   ],
+   "wave": [
+    "main_whale_wave_0.png",
+    "main_whale_wave_1.png",
+    "main_whale_wave_2.png",
+    "main_whale_wave_3.png",
+    "main_whale_wave_4.png",
+    "main_whale_wave_5.png",
+    "main_whale_wave_6.png",
+    "main_whale_wave_7.png",
+    "main_whale_wave_8.png",
+    "main_whale_wave_9.png",
+    "main_whale_wave_10.png",
+    "main_whale_wave_11.png",
+    "main_whale_wave_12.png",
+    "main_whale_wave_13.png",
+    "main_whale_wave_14.png"
+   ],
+   "yawn": [
+    "main_whale_yawn_0.png",
+    "main_whale_yawn_1.png",
+    "main_whale_yawn_2.png",
+    "main_whale_yawn_3.png",
+    "main_whale_yawn_4.png",
+    "main_whale_yawn_5.png",
+    "main_whale_yawn_6.png",
+    "main_whale_yawn_7.png",
+    "main_whale_yawn_8.png",
+    "main_whale_yawn_9.png",
+    "main_whale_yawn_10.png",
+    "main_whale_yawn_11.png",
+    "main_whale_yawn_12.png"
+   ],
+   "stretch": [
+    "main_whale_stretch_0.png",
+    "main_whale_stretch_1.png"
+   ],
+   "cheerSticks": [
+    "main_whale_cheerSticks_0.png",
+    "main_whale_cheerSticks_1.png",
+    "main_whale_cheerSticks_2.png",
+    "main_whale_cheerSticks_3.png"
+   ],
+   "rickroll": [
+    "main_whale_rickroll_0.png",
+    "main_whale_rickroll_1.png",
+    "main_whale_rickroll_2.png",
+    "main_whale_rickroll_3.png",
+    "main_whale_rickroll_4.png",
+    "main_whale_rickroll_5.png",
+    "main_whale_rickroll_6.png",
+    "main_whale_rickroll_7.png",
+    "main_whale_rickroll_8.png",
+    "main_whale_rickroll_9.png",
+    "main_whale_rickroll_10.png",
+    "main_whale_rickroll_11.png",
+    "main_whale_rickroll_12.png",
+    "main_whale_rickroll_13.png",
+    "main_whale_rickroll_14.png",
+    "main_whale_rickroll_15.png",
+    "main_whale_rickroll_16.png",
+    "main_whale_rickroll_17.png",
+    "main_whale_rickroll_18.png",
+    "main_whale_rickroll_19.png",
+    "main_whale_rickroll_20.png",
+    "main_whale_rickroll_21.png",
+    "main_whale_rickroll_22.png",
+    "main_whale_rickroll_23.png",
+    "main_whale_rickroll_24.png",
+    "main_whale_rickroll_25.png",
+    "main_whale_rickroll_26.png",
+    "main_whale_rickroll_27.png",
+    "main_whale_rickroll_28.png",
+    "main_whale_rickroll_29.png",
+    "main_whale_rickroll_30.png",
+    "main_whale_rickroll_31.png",
+    "main_whale_rickroll_32.png",
+    "main_whale_rickroll_33.png",
+    "main_whale_rickroll_34.png",
+    "main_whale_rickroll_35.png"
+   ],
+   "angry": [
+    "main_whale_angry_0.png",
+    "main_whale_angry_1.png"
+   ],
+   "sulk": [
+    "main_whale_sulk_0.png",
+    "main_whale_sulk_1.png"
+   ],
+   "jiggle": [
+    "main_whale_jiggle_0.png",
+    "main_whale_jiggle_1.png",
+    "main_whale_jiggle_2.png"
+   ],
+   "salute": [
+    "main_whale_salute_0.png",
+    "main_whale_salute_1.png"
+   ],
+   "groom": [
+    "main_whale_groom_0.png",
+    "main_whale_groom_1.png"
+   ],
+   "nightSip": [
+    "main_whale_nightSip_0.png",
+    "main_whale_nightSip_1.png"
+   ],
+   "feedCoffee": [
+    "main_whale_feedCoffee_0.png",
+    "main_whale_feedCoffee_1.png"
+   ],
+   "feedDonut": [
+    "main_whale_feedDonut_0.png",
+    "main_whale_feedDonut_1.png",
+    "main_whale_feedDonut_2.png",
+    "main_whale_feedDonut_3.png",
+    "main_whale_feedDonut_4.png",
+    "main_whale_feedDonut_5.png",
+    "main_whale_feedDonut_6.png",
+    "main_whale_feedDonut_7.png",
+    "main_whale_feedDonut_8.png",
+    "main_whale_feedDonut_9.png",
+    "main_whale_feedDonut_10.png",
+    "main_whale_feedDonut_11.png"
+   ],
+   "peek": [
+    "main_whale_peek_0.png",
+    "main_whale_peek_1.png",
+    "main_whale_peek_2.png",
+    "main_whale_peek_3.png"
+   ],
+   "worry": [
+    "main_whale_worry_0.png",
+    "main_whale_worry_1.png"
+   ],
+   "tilt": [
+    "main_whale_tilt_0.png",
+    "main_whale_tilt_1.png"
+   ],
+   "wow": [
+    "main_whale_wow_0.png",
+    "main_whale_wow_1.png"
+   ],
+   "balance": [
+    "main_whale_balance_0.png",
+    "main_whale_balance_1.png"
+   ],
+   "carry": [
+    "main_whale_carry_0.png",
+    "main_whale_carry_1.png"
+   ],
+   "eat": [
+    "main_whale_eat_0.png",
+    "main_whale_eat_1.png",
+    "main_whale_eat_2.png",
+    "main_whale_eat_3.png",
+    "main_whale_eat_4.png",
+    "main_whale_eat_5.png",
+    "main_whale_eat_6.png",
+    "main_whale_eat_7.png",
+    "main_whale_eat_8.png",
+    "main_whale_eat_9.png",
+    "main_whale_eat_10.png",
+    "main_whale_eat_11.png",
+    "main_whale_eat_12.png",
+    "main_whale_eat_13.png",
+    "main_whale_eat_14.png",
+    "main_whale_eat_15.png",
+    "main_whale_eat_16.png",
+    "main_whale_eat_17.png",
+    "main_whale_eat_18.png",
+    "main_whale_eat_19.png",
+    "main_whale_eat_20.png",
+    "main_whale_eat_21.png",
+    "main_whale_eat_22.png",
+    "main_whale_eat_23.png"
+   ],
+   "eatFish": [
+    "main_whale_eatFish_0.png",
+    "main_whale_eatFish_1.png",
+    "main_whale_eatFish_2.png",
+    "main_whale_eatFish_3.png",
+    "main_whale_eatFish_4.png",
+    "main_whale_eatFish_5.png",
+    "main_whale_eatFish_6.png",
+    "main_whale_eatFish_7.png",
+    "main_whale_eatFish_8.png",
+    "main_whale_eatFish_9.png",
+    "main_whale_eatFish_10.png",
+    "main_whale_eatFish_11.png",
+    "main_whale_eatFish_12.png",
+    "main_whale_eatFish_13.png",
+    "main_whale_eatFish_14.png",
+    "main_whale_eatFish_15.png",
+    "main_whale_eatFish_16.png",
+    "main_whale_eatFish_17.png",
+    "main_whale_eatFish_18.png",
+    "main_whale_eatFish_19.png",
+    "main_whale_eatFish_20.png",
+    "main_whale_eatFish_21.png"
+   ],
+   "catStretch": [
+    "main_whale_catStretch_0.png",
+    "main_whale_catStretch_1.png",
+    "main_whale_catStretch_2.png",
+    "main_whale_catStretch_3.png",
+    "main_whale_catStretch_4.png",
+    "main_whale_catStretch_5.png",
+    "main_whale_catStretch_6.png",
+    "main_whale_catStretch_7.png",
+    "main_whale_catStretch_8.png",
+    "main_whale_catStretch_9.png",
+    "main_whale_catStretch_10.png",
+    "main_whale_catStretch_11.png",
+    "main_whale_catStretch_12.png",
+    "main_whale_catStretch_13.png",
+    "main_whale_catStretch_14.png",
+    "main_whale_catStretch_15.png",
+    "main_whale_catStretch_16.png",
+    "main_whale_catStretch_17.png",
+    "main_whale_catStretch_18.png",
+    "main_whale_catStretch_19.png"
+   ]
+  }
+ },
+ "mini": {
+  "cowboy": {
+   "base": "mini_cowboy_base.png",
+   "walkA": "mini_cowboy_walkA.png",
+   "trick": "mini_cowboy_trick.png"
+  },
+  "shades": {
+   "base": "mini_shades_base.png",
+   "walkA": "mini_shades_walkA.png",
+   "trick": "mini_shades_trick.png"
+  },
+  "wizard": {
+   "base": "mini_wizard_base.png",
+   "walkA": "mini_wizard_walkA.png",
+   "trick": "mini_wizard_trick.png"
+  }
+ },
+ "fx": {
+  "heart": "fx_heart.png",
+  "spark": "fx_spark.png",
+  "note": "fx_note.png",
+  "bang": "fx_bang.png",
+  "sweat": "fx_sweat.png",
+  "tilde": "fx_tilde.png",
+  "q": "fx_q.png",
+  "vein": "fx_vein.png",
+  "z1": "fx_z1.png",
+  "z2": "fx_z2.png"
+ },
+ "anchor": {
+  "main": {
+   "x": 48,
+   "y": 81
+  },
+  "mini": {
+   "x": 20,
+   "y": 30
+  }
+ }
+}
