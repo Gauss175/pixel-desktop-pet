@@ -78,7 +78,7 @@ python pet.py          # 或双击 run.bat（使用 pythonw，无控制台窗口
 
 ### 构建 exe
 
-需要 `pip install PySide6 pyinstaller`（应用版本 1.4.1）：
+需要 `pip install PySide6 pyinstaller`（应用版本 1.4.2）：
 
 ```bat
 build\build.bat
@@ -98,6 +98,7 @@ node build/gen_assets.js
 - **杀毒软件误报**：PyInstaller onefile 构建偶尔会被启发式标记；可改为运行 `python pet.py` 或用 `build\build.bat` 自行重新构建。
 - **高 DPI**：覆盖层支持 DPR，精灵按 1 CSS px 对应 1 像素绘制。
 - **"Could not create temporary directory!"**：onefile exe 会解包到 `%TEMP%`；若 exe 放在受限/沙盒目录（例如带严格 NTFS ACL 的工作区），解包可能失败。请把 exe 复制到普通用户目录（如桌面），或在启动前把 `TMP`/`TEMP` 指向普通可写目录。
+- **程序报错 / 日志**：若桌宠出现异常，完整错误堆栈会追加写入 `%LOCALAPPDATA%\PixelDesktopPet\error.log`；反馈问题时请附上该文件末尾的最新记录。
 
 ### 许可证与来源
 
@@ -189,7 +190,7 @@ Sprite frames come from the original Pixel Companion rig (`build/rig-extract.js`
 
 ### Build the exe
 
-Requires `pip install PySide6 pyinstaller` (app version 1.4.1):
+Requires `pip install PySide6 pyinstaller` (app version 1.4.2):
 
 ```bat
 build\build.bat
@@ -214,6 +215,7 @@ node build/gen_assets.js
 - **Antivirus flagged the exe**: PyInstaller one-file builds are sometimes heuristically flagged. Run `python pet.py` from source or rebuild with `build\build.bat`.
 - **High-DPI**: the overlay is DPR-aware, sprites are drawn at 1 CSS px per pixel.
 - **"Could not create temporary directory!"**: the one-file exe unpacks itself into `%TEMP%` (`_MEI*`). If it is launched inside a restricted/sandboxed folder (for example a workspace governed by restrictive NTFS ACLs), the unpack can fail. Copy the exe to a normal user folder (e.g. Desktop) or set `TMP`/`TEMP` to a normal writable directory before launching.
+- **Errors / logs**: if the pet raises an exception, the full traceback is appended to `%LOCALAPPDATA%\PixelDesktopPet\error.log`; please attach the latest entry when reporting a problem.
 
 <a id="license--provenance"></a>
 

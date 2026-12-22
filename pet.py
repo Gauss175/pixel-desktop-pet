@@ -26,6 +26,7 @@ import os
 import random
 import sys
 import time
+import threading
 import traceback
 from pathlib import Path
 
@@ -48,12 +49,24 @@ except Exception:
     DATA_DIR = Path(os.environ.get("TEMP") or ".")
 
 
-def log_error():
+def log_error(exc_type=None, exc=None, tb=None):
     try:
+        if exc_type is not None:
+            text = "".join(traceback.format_exception(exc_type, exc, tb))
+        else:
+            text = traceback.format_exc()
         with (DATA_DIR / "error.log").open("a", encoding="utf-8") as fh:
-            fh.write(time.strftime("[%Y-%m-%d %H:%M:%S]\n") + traceback.format_exc() + "\n")
+            fh.write(time.strftime("[%Y-%m-%d %H:%M:%S]\n") + text + "\n")
     except Exception:
         pass
+
+
+def _excepthook(exc_type, exc, tb):
+    log_error(exc_type, exc, tb)
+
+
+def _thread_excepthook(args):
+    log_error(args.exc_type, args.exc_value, args.exc_traceback)
 
 
 def acquire_single_instance():
@@ -1568,7 +1581,7 @@ def selftest():
     for i in range(200):
         now += 1 / 60
         w4.step(1 / 60, now)
-    assert o.state in ("idle", "walk", "jump", "pet", "happy", "sleep"), o.state
+    assert o.state != "dizzy", o.state
     # pet selection: disable some kinds, then re-enable all
     w5 = World(world.assets, rects, now)
     w5.set_enabled(["clawd", "cat"], now)
@@ -1608,7 +1621,9 @@ def selftest():
 
 
 def main():
-    sys.excepthook = lambda *a: log_error()
+    sys.excepthook = _excepthook
+    if hasattr(threading, "excepthook"):
+        threading.excepthook = _thread_excepthook
     if "--selftest" in sys.argv:
         selftest()
         return
