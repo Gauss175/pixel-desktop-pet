@@ -28,9 +28,9 @@
 
 ### 运行
 
-**方式一：直接运行单文件 exe（无需安装 Python）**
+**方式一：运行单文件 exe（无需安装 Python）**
 
-从 Releases 下载 `PixelPet.exe` 并双击运行。它是自包含的（Qt 与精灵图已打包），启动时会解包到 `%TEMP%`；同时只会运行一个实例。若从网络下载后被 SmartScreen 提示"Windows 已保护你的电脑"，右键 exe → 属性 → 勾选**解除锁定** → 确定，或在 PowerShell 执行 `Unblock-File PixelPet.exe`。
+用本仓库的 `build\build.bat` 构建出 `dist\PixelPet.exe`（见下文“构建 exe”）后双击运行；如本仓库的 Releases 页面提供了编译好的 `PixelPet.exe`，也可以直接下载。它是自包含的（Qt 与精灵图已打包），启动时会解包到 `%TEMP%`；同时只会运行一个实例。若从网络下载后被 SmartScreen 提示"Windows 已保护你的电脑"，右键 exe → 属性 → 勾选**解除锁定** → 确定，或在 PowerShell 执行 `Unblock-File PixelPet.exe`。
 
 **方式二：从源码运行**（需要 Python 3.10+ 与 PySide6）
 
@@ -139,7 +139,7 @@ node build/gen_assets.js
 
 **Option 1: single-file exe (no Python needed)**
 
-Download `PixelPet.exe` from Releases and double-click it. It is self-contained (Qt + sprites embedded) and unpacks to `%TEMP%` on start; only one instance runs at a time. If SmartScreen shows "Windows protected your PC" on a downloaded copy, right-click the exe → Properties → tick **Unblock** → OK, or run `Unblock-File PixelPet.exe` in PowerShell.
+Build `dist\PixelPet.exe` with `build\build.bat` (see "Build the exe") and double-click it; if this repository's Releases page offers a prebuilt `PixelPet.exe`, you can download that instead. It is self-contained (Qt + sprites embedded) and unpacks to `%TEMP%` on start; only one instance runs at a time. If SmartScreen shows "Windows protected your PC" on a downloaded copy, right-click the exe → Properties → tick **Unblock** → OK, or run `Unblock-File PixelPet.exe` in PowerShell.
 
 **Option 2: run from source** (Python 3.10+ with PySide6)
 
