@@ -124,7 +124,9 @@ Sections 1-4 above are the upstream notices and are retained unchanged.
   Modification date:  2026-12-22 (initial standalone release)
                       2026-12-23 (fullscreen auto-hide toggle, livelier
                       "来点碰撞！" leap-and-bump burst, mini sprite anchor fix
-                      so the mini crabs' feet touch the ground)
+                      so the mini crabs' feet touch the ground; click poke
+                      styles, per-kind random action pools with additional
+                      rig poses, rainbow-cat event)
   Modifier:           Pixel Desktop Pet contributors
                       (repository owner: https://github.com/Gauss175/pixel-desktop-pet)
   Based on:           Pixel Companion 1.1.0 by CryingCamel
@@ -137,12 +139,16 @@ Summary of changes:
     application written in Python (PySide6). The sprite rendering rig was
     extracted unchanged from the plugin's client.js into build/rig-extract.js.
   - Assets: sprite frames are pre-rendered from the extracted rig to PNG files
-    by build/gen_assets.js, and loaded directly by pet.py.
+    by build/gen_assets.js, and loaded directly by pet.py. Poses mirror the
+    plugin's DAILY_POOL / ROAM_SHARED_POSES / EGGS (including dragonFlame,
+    whaleSpout, chaseDot, yawnStretch, polish, slash poses, ...).
   - Application: pet.py implements the transparent click-through overlay,
     tray icon, pet selection menu, 2D physics (gravity, pet-vs-pet collisions,
     multi-layer stacking with mass-based squash, dragging / throwing, knock-back
-    with dizzy state), and idle / random show AI. Launchers and PyInstaller
-    packaging files were added (run.bat, build/build.bat, PixelPet.spec).
+    with dizzy state), fullscreen auto-hide, and idle / random show AI (click
+    poke sequence, per-kind pools, rainbow-cat gradient effect). Launchers and
+    PyInstaller packaging files were added (run.bat, build/build.bat,
+    PixelPet.spec).
   - Attribution: credits to Obsidian Prism (RMvdesi), Pixel Companion
     (CryingCamel) and the upstream MIT-licensed contributors are kept in
     LICENSE, NOTICE, THIRD_PARTY_NOTICES.md and README.md.

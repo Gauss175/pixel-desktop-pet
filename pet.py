@@ -5,6 +5,7 @@
 # and Obsidian Prism (https://github.com/RMvdesi/obsidian-prism).
 # Modifications: 2026-12-22 - standalone Python/Qt rewrite; see NOTICE and README.md.
 #                2026-12-23 - fullscreen auto-hide, livelier party burst, mini-anchor fix.
+#                2026-12-23 - click poke styles, rainbow cat, per-kind random poses.
 """Pixel Desktop Pet - standalone desktop version of the DSH Pixel Companion mascots.
 
 Renders the Clawd / cat / dragon / whale mascots and the three mini crabs
@@ -38,7 +39,8 @@ import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
-from PySide6.QtGui import QAction, QCursor, QIcon, QPainter, QPixmap, QRegion
+from PySide6.QtGui import (QAction, QBrush, QColor, QCursor, QIcon,
+                           QLinearGradient, QPainter, QPixmap, QRegion)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QMenu, QSystemTrayIcon,
                                QVBoxLayout, QWidget, QWidgetAction)
 
@@ -110,6 +112,14 @@ POSE_FRAMES = {
     "feedDonut": 0.0917, "peek": 0.25, "worry": 0.25, "tilt": 0.30,
     "wow": 0.30, "balance": 0.25, "carry": 0.30, "eat": 0.0833,
     "eatFish": 0.0909, "catStretch": 0.11,
+    "dragonFlame": 0.10, "whaleSpout": 0.10, "chaseDot": 0.10,
+    "yawnStretch": 0.10, "polish": 0.10, "letter": 0.10,
+    "plant": 0.10, "butterfly": 0.10, "write": 0.10,
+    "onFire": 0.10, "siren": 0.10,
+    "slashPlan": 0.10, "slashGoal": 0.10, "slashBoost": 0.10,
+    "slashTeam": 0.10, "slashBrowser": 0.10, "slashCompact": 0.10,
+    "slashSchedule": 0.10, "slashGrill": 0.10, "slashLearnBook": 0.10,
+    "slashLearnBulb": 0.10,
 }
 # Random show actions: pose, weight, seconds, fx symbol, fx interval
 SHOW_ACTIONS = [
@@ -135,8 +145,55 @@ SHOW_ACTIONS = [
     ("eat", 5, 2.0, "heart", 0.50),
     ("eatFish", 4, 2.0, "heart", 0.50),
     ("catStretch", 4, 2.2, "tilde", 0.60),
+    # poses that mirror the companion plugin's per-kind pools (see below)
+    ("dragonFlame", 10, 2.4, "spark", 0.30),
+    ("whaleSpout", 10, 2.4, "heart", 0.35),
+    ("chaseDot", 6, 3.6, "spark", 0.35),
+    ("yawnStretch", 7, 2.2, "tilde", 0.55),
+    ("polish", 6, 3.6, None, 0.0),
+    ("letter", 4, 3.6, "heart", 0.50),
+    ("plant", 4, 3.6, "tilde", 0.60),
+    ("butterfly", 4, 3.6, "spark", 0.50),
+    ("write", 4, 3.6, "note", 0.50),
+    ("onFire", 2, 3.0, "spark", 0.25),
+    ("siren", 2, 3.0, "spark", 0.30),
+    ("slashPlan", 2, 2.0, "note", 0.50),
+    ("slashGoal", 2, 2.0, "spark", 0.50),
+    ("slashBoost", 2, 2.0, "spark", 0.50),
+    ("slashTeam", 2, 2.0, "spark", 0.50),
+    ("slashBrowser", 2, 2.0, "spark", 0.50),
+    ("slashCompact", 2, 2.0, "note", 0.50),
+    ("slashSchedule", 2, 2.0, "note", 0.50),
+    ("slashGrill", 2, 2.0, "q", 0.50),
+    ("slashLearnBook", 2, 2.0, "note", 0.50),
+    ("slashLearnBulb", 2, 2.0, "spark", 0.50),
+    ("walk", 3, 3.6, None, 0.0),
 ]
 SHOW_POSES = {name for name, *_ in SHOW_ACTIONS}
+# Per-kind daily pools + shared roam poses + eggs, matching the plugin's
+# DAILY_POOL / ROAM_SHARED_POSES / EGGS so each mascot performs its own moves.
+DAILY_BASE = ["letter", "plant", "butterfly", "walk"]
+DAILY_POOL = {
+    "clawd": ["polish", "eat", "stretch", "spinHop", "wave", "yawn"] + DAILY_BASE,
+    "cat": ["groom", "eatFish", "chaseDot", "catStretch", "yawnStretch"] + DAILY_BASE,
+    "dragon": ["dragonFlame", "polish", "eat", "stretch", "spinHop", "wave", "yawn"] + DAILY_BASE,
+    "whale": ["whaleSpout", "eatFish", "spinHop", "wave", "yawn"] + DAILY_BASE,
+}
+ROAM_SHARED_POSES = [
+    "jiggle", "tilt", "salute", "pet", "worry", "sulk", "angry", "write", "nightSip",
+    "slashPlan", "slashGoal", "slashBoost", "slashTeam", "slashBrowser", "slashCompact",
+    "slashSchedule", "slashGrill", "slashLearnBook", "slashLearnBulb",
+]
+EGG_POSES = ["onFire", "cheerSticks", "rickroll", "siren"]
+DAILY_WEIGHTS = {"wave": 1.3, "yawn": 0.6, "yawnStretch": 1.1,
+                 "dragonFlame": 2.2, "whaleSpout": 2.2}
+NIGHT_BOOST_POSES = {"yawn", "yawnStretch", "stretch", "catStretch"}
+# chance for the cat's random rainbow-coat moment (see the plugin)
+RAINBOW_CHANCE = 0.16
+RAINBOW_SECONDS = 1.7
+CHROMA_RGB = [(0x42, 0x85, 0xf4), (0x9b, 0x72, 0xcb), (0xea, 0x43, 0x35),
+              (0xfb, 0xbc, 0x04), (0x5c, 0xc6, 0xfc)]
+CHROMA_HEX = ["#4285F4", "#9B72CB", "#EA4335", "#FBBC04", "#5CC6FC"]
 # chance for a pet to hop in place instead of a pose when a show is due
 HOP_CHANCE = 0.15
 # chance that a show is a casual leap onto a neighbouring pet
@@ -380,6 +437,9 @@ class Pet:
         self.action = ""
         self.action_fx = ""
         self.next_action_fx = 0.0
+        self.poke_count = 0
+        self.poke_at = -10.0
+        self.rainbow_until = 0.0
 
     # geometry
     @property
@@ -530,14 +590,32 @@ class World:
                 self.pets.append(p)
 
     # ---- effects ----
-    def spawn_fx(self, name, x, y, vx=0.0, vy=-40.0, life=0.8, scale=0.8):
-        if name not in self.assets.fx:
+    def spawn_fx(self, name, x, y, vx=0.0, vy=-40.0, life=0.8, scale=0.8,
+                 color=None, size=4.0):
+        if name != "chroma" and name not in self.assets.fx:
             return
-        self.fx.append({
+        e = {
             "name": name, "x": x, "y": y, "vx": vx, "vy": vy,
             "age": 0.0, "life": life, "scale": scale,
-        })
+        }
+        if color is not None:
+            e["color"] = color
+            e["size"] = size
+        self.fx.append(e)
         self.stats["fx"] += 1
+
+    def spawn_chroma_burst(self, x, y, count=12, gentle=False):
+        """Colorful particle burst shown with the cat's rainbow-coat moment."""
+        for i in range(count):
+            ang = math.tau * (i / max(1, count)) + random.uniform(-0.25, 0.25)
+            sp = random.uniform(110.0, 210.0)
+            self.spawn_fx(
+                "chroma", x, y,
+                math.cos(ang) * sp,
+                math.sin(ang) * sp - (35.0 if gentle else 70.0),
+                random.uniform(0.45, 0.8), 1.0,
+                color=CHROMA_HEX[i % len(CHROMA_HEX)],
+                size=float(random.choice((3, 4))))
 
     # ---- helpers ----
     def unstack(self, base, toss=False):
@@ -664,6 +742,64 @@ class World:
         return True
 
     # ---- AI ----
+    def poke(self, p: Pet, now):
+        """Left-click interaction. Tapping a pet repeats a little sequence
+        (mirrors the companion plugin): first tap varies by species, then
+        jiggle -> tilt -> wow (with a hop) -> sulk (and the count resets)."""
+        if p.mini:
+            p.state = "happy"
+            p.state_until = now + random.uniform(0.5, 0.9)
+            p.then_state = "idle"
+            p.then_dur = random.uniform(0.5, 1.2)
+            p.awake_since = now
+            sym = random.choice(("heart", "note", "spark"))
+            self.spawn_fx(sym, p.x + random.uniform(-6, 6), p.top - 4,
+                          random.uniform(-10, 10), -45, 0.8, 0.7)
+            return
+        if now - p.poke_at > 4.5:
+            p.poke_count = 0
+        p.poke_at = now
+        p.poke_count += 1
+        n = p.poke_count
+        hop = False
+        if n == 1:
+            r = random.random()
+            if p.kind == "cat" and r < 0.45:
+                pose, dur = "groom", 0.75
+            elif p.kind == "dragon" and r < 0.55:
+                pose, dur = "dragonFlame", 1.4
+            elif p.kind == "whale" and r < 0.55:
+                pose, dur = "whaleSpout", 1.4
+            else:
+                pose, dur = "happy", 0.75
+            fx = "spark"
+            hop = True
+        elif n == 2:
+            pose, dur, fx = "jiggle", 0.95, "note"
+        elif n == 3:
+            pose, dur, fx = "tilt", 1.1, "q"
+        elif n == 4:
+            pose, dur, fx = "wow", 0.95, "bang"
+            hop = True
+        else:
+            pose, dur, fx = "sulk", 3.2, "vein"
+            p.poke_count = 0
+        p.state = pose
+        p.state_until = now + dur
+        p.then_state = "idle"
+        p.then_dur = random.uniform(0.5, 1.1)
+        p.vx = 0.0
+        p.anim_t = 0.0
+        p.action = pose
+        p.action_fx = fx
+        p.next_action_fx = now + 0.25
+        p.awake_since = now
+        self.spawn_fx(fx, p.x + random.uniform(-6, 6), p.top - 4,
+                      random.uniform(-10, 10), -45, 0.8, 0.7)
+        if hop and p.stacked_on is None and p.vy >= -1.0:
+            p.vy = -(260.0 if n == 1 else 240.0)
+            p.vx = random.uniform(-20.0, 20.0)
+
     def pick_action(self, p, now, others):
         r = random.random()
         awake = now - p.awake_since
@@ -755,6 +891,21 @@ class World:
                 p.action_fx = random.choice(("note", "heart", "spark"))
                 p.next_action_fx = now + 0.15
             return True
+        # the cat occasionally turns into its rainbow-coat form for a moment
+        if (p.kind == "cat" and now >= p.rainbow_until
+                and random.random() < RAINBOW_CHANCE):
+            p.rainbow_until = now + RAINBOW_SECONDS
+            p.state = "spinHop"
+            p.state_until = now + 1.25
+            p.then_state = "idle"
+            p.then_dur = random.uniform(0.4, 1.0)
+            p.vx = 0.0
+            p.anim_t = 0.0
+            p.action = "spinHop"
+            p.action_fx = "spark"
+            p.next_action_fx = now + 0.2
+            self.spawn_chroma_burst(p.x, p.y - 16.0, 12, False)
+            return True
         if random.random() < HOP_CHANCE:
             p.state = "jump"
             p.vy = -random.uniform(240, 340)
@@ -764,8 +915,25 @@ class World:
             p.action_fx = random.choice(("note", "spark", "heart"))
             p.next_action_fx = now + 0.15
             return True
-        pose, _w, dur, fx, fx_step = random.choices(
-            SHOW_ACTIONS, weights=[a[1] for a in SHOW_ACTIONS], k=1)[0]
+        # per-kind daily pool + shared roam poses + eggs, with the plugin's
+        # daily weights and a late-night boost for yawn/stretch poses
+        pool_names = set(DAILY_POOL.get(p.kind, DAILY_POOL["clawd"]))
+        pool_names.update(ROAM_SHARED_POSES)
+        pool_names.update(EGG_POSES)
+        hour = time.localtime().tm_hour
+        pool = [a for a in SHOW_ACTIONS if a[0] in pool_names]
+        if not pool:
+            pool = SHOW_ACTIONS
+        weights = []
+        for a in pool:
+            w = float(a[1]) * DAILY_WEIGHTS.get(a[0], 1.0)
+            if hour >= 23 or hour < 5:
+                if a[0] in NIGHT_BOOST_POSES:
+                    w *= 3.0
+            if a[0] in EGG_POSES:
+                w *= 0.5
+            weights.append(w)
+        pose, _w, dur, fx, fx_step = random.choices(pool, weights=weights, k=1)[0]
         p.state = pose
         p.state_until = now + dur
         p.then_state = "idle"
@@ -776,6 +944,9 @@ class World:
         p.action = pose
         p.action_fx = fx or ""
         p.next_action_fx = now + (fx_step or 0.30)
+        if pose == "walk":
+            p.facing = random.choice((-1, 1))
+            p.vx = WALK_SPEED[p.kind] * p.facing
         if fx:
             self.spawn_fx(fx, p.x + random.uniform(-8, 8), p.top - 4,
                           random.uniform(-12, 12), -45, 0.8, 0.75)
@@ -1098,7 +1269,8 @@ class World:
         elif p.state in ("happy", "pet") or p.state == "squash":
             # use frames
             pass
-        elif p.vy < -40 and p.stacked_on is None and p.state != "sleep":
+        elif (p.vy < -40 and p.stacked_on is None and p.state != "sleep"
+              and p.state not in SHOW_POSES):
             pose = "spinHop"
         elif p.state == "walk":
             pose = "walk"
@@ -1336,11 +1508,13 @@ class Stage(QWidget):
         sig = []
         for p in self.world.pets:
             pm = self.world.frame_for(p, now)
+            rainbow = p.kind == "cat" and now < p.rainbow_until
             sig.append((p.kind, round(p.x, 2), round(p.y, 2), p.facing if p.facing < 0 else 1,
-                        pm.cacheKey(), p.dragging, round(p.squash, 3)))
+                        pm.cacheKey(), p.dragging, round(p.squash, 3),
+                        rainbow, round(now * 12) % 12 if rainbow else 0))
         for e in self.world.fx:
             sig.append((e["name"], round(e["x"], 1), round(e["y"], 1), round(e["age"], 2),
-                        e["life"], e["scale"]))
+                        e["life"], e["scale"], e.get("color")))
         return tuple(sig)
 
     def _update_dirty_region(self, now=None):
@@ -1361,6 +1535,38 @@ class Stage(QWidget):
             self.update(region)
 
     # ---- paint ----
+    @staticmethod
+    def _chroma_color(u):
+        u = u % 1.0
+        pos = u * len(CHROMA_RGB)
+        i = int(pos)
+        frac = pos - i
+        a = CHROMA_RGB[i % len(CHROMA_RGB)]
+        b = CHROMA_RGB[(i + 1) % len(CHROMA_RGB)]
+        return QColor(int(a[0] + (b[0] - a[0]) * frac),
+                      int(a[1] + (b[1] - a[1]) * frac),
+                      int(a[2] + (b[2] - a[2]) * frac))
+
+    def _rainbow_pixmap(self, pm, now):
+        """Rainbow-coat tint for the cat: cycles the plugin's CHROMA colors
+        diagonally across the sprite while keeping its pixel silhouette."""
+        w, h = pm.width(), pm.height()
+        out = QPixmap(pm.size())
+        out.fill(Qt.transparent)
+        gp = QPainter(out)
+        gp.setRenderHint(QPainter.SmoothPixmapTransform, False)
+        gp.drawPixmap(0, 0, pm)
+        phase = (now / 3.6) % 1.0
+        grad = QLinearGradient(0, 0, w, h)
+        steps = 32
+        for i in range(steps + 1):
+            t = i / steps
+            grad.setColorAt(t, self._chroma_color(t * 2.6 - phase))
+        gp.setCompositionMode(QPainter.CompositionMode_SourceAtop)
+        gp.fillRect(0, 0, w, h, QBrush(grad))
+        gp.end()
+        return out
+
     def paintEvent(self, ev):
         painter = QPainter(self)
         if self._fs_hidden:
@@ -1375,6 +1581,8 @@ class Stage(QWidget):
         pets = sorted(self.world.pets, key=lambda p: (p.dragging, -p.y))
         for p in pets:
             pm = self.world.frame_for(p, now)
+            if p.kind == "cat" and now < p.rainbow_until:
+                pm = self._rainbow_pixmap(pm, now)
             anchor = META["anchor"]["mini"] if p.mini else META["anchor"]["main"]
             painter.save()
             painter.translate(p.x - ox, p.y - oy)
@@ -1389,6 +1597,15 @@ class Stage(QWidget):
             painter.drawPixmap(QPointF(-anchor["x"], -anchor["y"]), pm)
             painter.restore()
         for e in self.world.fx:
+            if e["name"] == "chroma":
+                frac = e["age"] / e["life"]
+                sz = float(e.get("size", 4.0)) * float(e.get("scale", 1.0))
+                painter.setOpacity(max(0.0, 1.0 - frac * frac))
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(e.get("color", "#FFFFFF")))
+                painter.drawRect(QRectF(e["x"] - ox - sz * 0.5,
+                                        e["y"] - oy - sz * 0.5, sz, sz))
+                continue
             pm, cx, cy = self.assets.fx[e["name"]]
             frac = e["age"] / e["life"]
             painter.setOpacity(max(0.0, 1.0 - frac * frac))
@@ -1502,15 +1719,9 @@ class Stage(QWidget):
             self.press_pos = None
             if q is not None and q in self.world.pets and not q.dragging:
                 now = time.monotonic()
-                # plain click on a pet = petting it, nothing gets moved/knocked
-                if q.stacked_on is None:
-                    q.state = "pet" if q.kind in MAIN_KINDS else "happy"
-                    q.state_until = now + 0.35
-                    q.then_state = "idle"
-                    q.then_dur = 0.6
-                    q.awake_since = now
-                    self.world.spawn_fx("heart", q.x + random.uniform(-6, 6),
-                                        q.top - 4, 0, -45, 0.8, 0.7)
+                # plain click on a pet = poke it; repeated taps cycle through
+                # species-specific poses, jiggle, tilt, wow and sulk
+                self.world.poke(q, now)
             ev.accept()
             return
         self.drag_pet = None
@@ -1836,6 +2047,50 @@ def selftest():
         w7.step(1 / 60, now)
     assert w7.stats["bumps"] > bumps_before_party, w7.stats
     stage.world = old_world7
+    # left-click poke: repeated taps walk through a sequence of distinct poses
+    w8 = World(world.assets, rects, now)
+    q = next(p for p in w8.pets if p.kind == "clawd" and not p.mini)
+    w8.pets = [q]
+    q.state = "idle"
+    q.stacked_on = None
+    q.vx = q.vy = 0.0
+    q.y = 900.0
+    q.poke_count = 0
+    q.poke_at = -10.0
+    seen = []
+    for i in range(5):
+        w8.poke(q, now + i * 0.2)
+        assert q.state in SHOW_POSES or q.state == "happy", q.state
+        assert w8.frame_for(q, now + i * 0.2) is not None
+        seen.append(q.state)
+    assert "jiggle" in seen and "tilt" in seen and "wow" in seen and "sulk" in seen, seen
+    assert q.poke_count == 0, q.poke_count
+    # rainbow cat: a random show can turn the purple cat into its rainbow coat
+    w9 = World(world.assets, rects, now)
+    cat = next(p for p in w9.pets if p.kind == "cat")
+    w9.pets = [cat]
+    cat.state = "idle"
+    cat.rainbow_until = 0.0
+    cat.next_act = 0.0
+    cat.y = 900.0
+    cat.vx = cat.vy = 0.0
+    old_random = random.random
+    random.random = lambda: 0.0  # force the random branches on
+    try:
+        hit = w9.random_action(cat, now)
+    finally:
+        random.random = old_random
+    assert hit and cat.state == "spinHop", (hit, cat.state)
+    assert cat.rainbow_until > now and now < cat.rainbow_until
+    assert w9.frame_for(cat, now) is not None
+    assert stage._rainbow_pixmap(w9.frame_for(cat, now), now) is not None
+    # every kind's random pose pool is backed by loaded sprite frames
+    for kind in MAIN_KINDS:
+        kind_poses = set(DAILY_POOL[kind]) | set(ROAM_SHARED_POSES) | set(EGG_POSES)
+        for pose in kind_poses:
+            if pose in SHOW_POSES:
+                assert pose in world.assets.main[kind], (kind, pose)
+                assert world.assets.main[kind][pose], (kind, pose)
     msg = f"selftest OK {world.stats} pets: {[p.kind for p in world.pets]}"
     try:
         (DATA_DIR / "selftest.txt").write_text(msg + "\n", encoding="utf-8")

@@ -133,6 +133,28 @@ const POSES = {
   eat: { frames: 24, opts: () => ({}) },
   eatFish: { frames: 22, opts: () => ({}) },
   catStretch: { frames: 20, opts: () => ({}) },
+  // --- remaining plugin roam / egg poses ---
+  dragonFlame: { frames: 24, opts: () => ({}) },
+  whaleSpout: { frames: 24, opts: () => ({}) },
+  chaseDot: { frames: 36, opts: () => ({}) },
+  yawnStretch: { frames: 22, opts: () => ({}) },
+  polish: { frames: 36, opts: () => ({}) },
+  letter: { frames: 36, opts: () => ({}) },
+  plant: { frames: 36, opts: () => ({}) },
+  butterfly: { frames: 36, opts: () => ({}) },
+  write: { frames: 36, opts: () => ({}) },
+  onFire: { frames: 30, opts: () => ({}) },
+  siren: { frames: 30, opts: () => ({}) },
+  slashPlan: { frames: 20, opts: () => ({}) },
+  slashGoal: { frames: 20, opts: () => ({}) },
+  slashBoost: { frames: 20, opts: () => ({}) },
+  slashTeam: { frames: 20, opts: () => ({}) },
+  slashBrowser: { frames: 20, opts: () => ({}) },
+  slashCompact: { frames: 20, opts: () => ({}) },
+  slashSchedule: { frames: 20, opts: () => ({}) },
+  slashGrill: { frames: 20, opts: () => ({}) },
+  slashLearnBook: { frames: 20, opts: () => ({}) },
+  slashLearnBulb: { frames: 20, opts: () => ({}) },
 };
 for (const kind of MAIN) {
   meta.main[kind] = {};
