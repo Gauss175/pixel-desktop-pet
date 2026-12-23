@@ -98,7 +98,7 @@ function save(name, cv) {
   return file;
 }
 
-const meta = { main: {}, mini: {}, fx: {}, anchor: { main: { x: 48, y: 81 }, mini: { x: 20, y: 30 } } };
+const meta = { main: {}, mini: {}, fx: {}, anchor: { main: { x: 48, y: 81 }, mini: { x: 20, y: 22 } } };
 const MAIN = ['clawd', 'cat', 'dragon', 'whale'];
 const POSES = {
   idle: { frames: 8, opts: () => ({}) },
@@ -152,7 +152,10 @@ for (const id of ['cowboy', 'shades', 'wizard']) {
   meta.mini[id] = {};
   const variants = { base: undefined, walkA: 'walkB', trick: 'trick' };
   for (const [key, fk] of Object.entries(variants)) {
-    const cv = makeCanvas(40, 32);
+    // Mini sprites are 40x22: the bottom 10 rows of the old 40x32 canvas were
+    // always empty, and anchoring at y=22 (bottom row) keeps the crab's feet
+    // exactly on the ground instead of hovering above it.
+    const cv = makeCanvas(40, 22);
     rig.mascotArt.drawMiniCrab(cv.ctx, id, fk, 2, 5, 2);
     const name = `mini_${id}_${key}`;
     save(name, cv);

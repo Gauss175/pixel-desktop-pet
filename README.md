@@ -22,7 +22,9 @@
 - **随机表演**：空闲时宠物会随机做出和聊天宠物一致的动作，如原地跳（spinHop）、举荧光棒哼唱、唱歌、摇摆、挥手、伸懒腰、打哈欠、生气/生闷气、敬礼、理毛、深夜小酌、咖啡/甜甜圈零食、探头、担忧、歪头、惊讶、平衡、搬运、吃东西、猫咪伸懒腰等，并伴随漂浮特效（音符/爱心/星星/青筋等）。
 - **随机跳到邻居身上**：同一地面上近距离的宠物偶尔（约 16% 的随机动作机会）会跳上另一只的肩膀，落上去时轻轻压扁一下。
 - **AI**：空闲、散步（65% 概率朝另一只走以引发碰撞）、跳跃、表情；约 12 秒后会睡着；被拖动、碰撞或撞飞会打断当前动作。
-- **菜单**：右键宠物或托盘图标：`宠物选择`（勾选启用的宠物，保存在 `settings.json`，默认 7 只全开）、`全部唤醒`、`来点碰撞！`、`退出`。
+- **全屏自动隐藏**：检测到前台窗口是无边框全屏应用（游戏、视频播放器等）时，宠物与覆盖层自动隐藏且完全透明，退出全屏后立即恢复；可在右键菜单 / 托盘菜单中勾选 `全屏时隐藏（游戏/视频）` 开启或关闭，设置保存在 `settings.json`（`hide_fullscreen`，默认开启）。
+- **来点碰撞！**：触发时所有宠物解除叠放、高高跃起并朝屏幕中央相互对撞，伴随火花/惊叹特效，而不是仅仅聚拢在一起。
+- **菜单**：右键宠物或托盘图标：`宠物选择`（勾选启用的宠物，保存在 `settings.json`，默认 7 只全开）、`全部唤醒`、`全屏时隐藏（游戏/视频）`（默认开启，可勾选）、`来点碰撞！`、`退出`。
 - 单实例运行；空闲 CPU 约 1%；无网络请求，无数据收集；运行时数据只写入 `%LOCALAPPDATA%\PixelDesktopPet\`（`settings.json`、`error.log`）。
 - 仅支持 Windows（使用 Win32 扩展样式实现点击穿透与光标轮询）。
 
@@ -78,7 +80,7 @@ python pet.py          # 或双击 run.bat（使用 pythonw，无控制台窗口
 
 ### 构建 exe
 
-需要 `pip install PySide6 pyinstaller`（应用版本 1.4.2）：
+需要 `pip install PySide6 pyinstaller`（应用版本 1.5.0）：
 
 ```bat
 build\build.bat
@@ -132,7 +134,9 @@ node build/gen_assets.js
 - **Random shows**: idle pets pick a random performance just like the chat pets — hop in place (`spinHop`), humming with glow sticks (`cheerSticks`), microphone singing (`rickroll`), `jiggle`, wave, stretch, yawn, `angry`/`sulk` (with vein marks), salute, groom, midnight sip, coffee/donut snacks, peek, worry, tilt, wow, balance, carry, eat, cat stretch — with floating fx (note, heart, spark, vein, …).
 - **Leap onto a friend**: when another pet stands close on the same floor, a pet occasionally (about 16% of random-action chances) leaps onto its shoulders and lands there with a soft squash.
 - **AI**: idles, walks (65% of the time toward another pet so collisions actually happen), hops, emotes; can fall asleep after about 12 s awake; dragging, collisions or a knock interrupt the current action.
-- **Menu**: right-click a pet or the tray icon for `宠物选择` (pet selection checkboxes, remembered in `settings.json`; all seven enabled by default), `全部唤醒` (wake everyone up), `来点碰撞！` (send pets bumping), `退出` (quit).
+- **Fullscreen auto-hide**: when a borderless fullscreen app (a game, a video player, ...) is in the foreground, the pets and the overlay hide themselves completely (fully transparent) and come back as soon as the fullscreen app loses focus; turn this off/on with `全屏时隐藏（游戏/视频）` in the right-click or tray menu (stored as `hide_fullscreen` in `settings.json`, enabled by default).
+- **来点碰撞！**: releases every stack, launches all pets high and toward the center of their screen so they actually collide in mid-air, with spark/bang effects — not just crowding together.
+- **Menu**: right-click a pet or the tray icon for `宠物选择` (pet selection checkboxes, remembered in `settings.json`; all seven enabled by default), `全部唤醒` (wake everyone up), `全屏时隐藏（游戏/视频）` (fullscreen auto-hide toggle, enabled by default), `来点碰撞！` (send pets leaping and bumping into each other), `退出` (quit).
 - Single instance; idle CPU around 1%; no network requests, no data collection; runtime data is written only to `%LOCALAPPDATA%\PixelDesktopPet\` (`settings.json`, `error.log`).
 - Windows only (uses Win32 extended styles for click-through and cursor polling).
 
@@ -190,7 +194,7 @@ Sprite frames come from the original Pixel Companion rig (`build/rig-extract.js`
 
 ### Build the exe
 
-Requires `pip install PySide6 pyinstaller` (app version 1.4.2):
+Requires `pip install PySide6 pyinstaller` (app version 1.5.0):
 
 ```bat
 build\build.bat

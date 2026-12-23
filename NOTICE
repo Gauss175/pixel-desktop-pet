@@ -121,7 +121,10 @@ This distribution is a modified derivative of the DeepSeek Harness plugin
 itself a modified derivative of Obsidian Prism (https://github.com/RMvdesi/obsidian-prism).
 Sections 1-4 above are the upstream notices and are retained unchanged.
 
-  Modification date:  2026-12-22
+  Modification date:  2026-12-22 (initial standalone release)
+                      2026-12-23 (fullscreen auto-hide toggle, livelier
+                      "来点碰撞！" leap-and-bump burst, mini sprite anchor fix
+                      so the mini crabs' feet touch the ground)
   Modifier:           Pixel Desktop Pet contributors
                       (repository owner: https://github.com/Gauss175/pixel-desktop-pet)
   Based on:           Pixel Companion 1.1.0 by CryingCamel

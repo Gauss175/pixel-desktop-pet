@@ -4,6 +4,7 @@
 # Derived from Pixel Companion (https://github.com/CryingCamel/Pixel-Companion)
 # and Obsidian Prism (https://github.com/RMvdesi/obsidian-prism).
 # Modifications: 2026-12-22 - standalone Python/Qt rewrite; see NOTICE and README.md.
+#                2026-12-23 - fullscreen auto-hide, livelier party burst, mini-anchor fix.
 """Pixel Desktop Pet - standalone desktop version of the DSH Pixel Companion mascots.
 
 Renders the Clawd / cat / dragon / whale mascots and the three mini crabs
@@ -12,6 +13,12 @@ pet-vs-pet collisions (bump, recoil, multi-layer stacking, throwing, dragging).
 Pets can be stacked in layers: the mass above squashes the pets below, dropped
 pets land on top of any stack, and slamming a pet with a fast drag knocks it
 and its riders away and leaves it dizzy for a moment.
+
+While a borderless fullscreen window (game, video player, ...) is in the
+foreground the whole overlay hides itself; this can be turned off from the
+right-click / tray menu (选项 "全屏时隐藏（游戏/视频）", persisted in settings.json).
+The "来点碰撞！" menu entry sends every pet leaping toward the screen center so
+they actually collide in mid-air.
 
 Run:  python pet.py
 Right-click a pet (or the tray icon) for the menu, including 宠物选择 to
@@ -141,25 +148,129 @@ PET_LABELS = {
 SETTINGS_FILE = DATA_DIR / "settings.json"
 
 
-def load_enabled_kinds():
-    """Which pet kinds are enabled (persisted in settings.json)."""
+def _read_settings():
     try:
         data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("enabled"), list):
-            return [k for k in ALL_KINDS if k in data["enabled"]]
+        if isinstance(data, dict):
+            return data
     except Exception:
         pass
+    return {}
+
+
+def _write_settings(data):
+    try:
+        SETTINGS_FILE.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def load_enabled_kinds():
+    """Which pet kinds are enabled (persisted in settings.json)."""
+    data = _read_settings()
+    if isinstance(data.get("enabled"), list):
+        return [k for k in ALL_KINDS if k in data["enabled"]]
     return list(ALL_KINDS)
 
 
 def save_enabled_kinds(kinds):
+    chosen = [k for k in ALL_KINDS if k in set(kinds)]
+    data = _read_settings()
+    data["enabled"] = chosen
+    _write_settings(data)
+
+
+def load_hide_fullscreen():
+    """Whether pets hide while a fullscreen app (game / video) is in front."""
+    return bool(_read_settings().get("hide_fullscreen", True))
+
+
+def save_hide_fullscreen(enabled):
+    data = _read_settings()
+    data["hide_fullscreen"] = bool(enabled)
+    _write_settings(data)
+
+
+_FS_EXCLUDE_CLASSES = {
+    "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
+    "MultitaskingViewFrame", "ForegroundStaging",
+}
+
+
+def _is_fullscreen_foreground(exclude_hwnd=0):
+    """True when the foreground window covers a whole monitor (fullscreen or
+    borderless-fullscreen), so pets can step aside during games and videos."""
+    if os.name != "nt":
+        return False
     try:
-        chosen = [k for k in ALL_KINDS if k in set(kinds)]
-        SETTINGS_FILE.write_text(
-            json.dumps({"enabled": chosen}, ensure_ascii=False, indent=2),
-            encoding="utf-8")
+        user32 = ctypes.windll.user32
+        dwmapi = ctypes.windll.dwmapi
+
+        class RECT(ctypes.Structure):
+            _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                        ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("rcMonitor", RECT),
+                        ("rcWork", RECT), ("dwFlags", ctypes.c_uint)]
+
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return False
+        if exclude_hwnd and int(hwnd) == int(exclude_hwnd):
+            return False
+        user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+        if not user32.IsWindowVisible(ctypes.c_void_p(hwnd)):
+            return False
+        user32.IsIconic.argtypes = [ctypes.c_void_p]
+        if user32.IsIconic(ctypes.c_void_p(hwnd)):
+            return False
+        buf = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(ctypes.c_void_p(hwnd), buf, 256)
+        if buf.value in _FS_EXCLUDE_CLASSES:
+            return False
+        # cloaked windows (suspended UWP apps on other virtual desktops) are invisible
+        cloaked = ctypes.c_int(0)
+        dwmapi.DwmGetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_uint,
+                                                 ctypes.c_void_p, ctypes.c_uint]
+        dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
+        if dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(hwnd), 14,
+                                        ctypes.byref(cloaked),
+                                        ctypes.sizeof(cloaked)) == 0 and cloaked.value:
+            return False
+        user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(RECT)]
+        rect = RECT()
+        if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rect)):
+            return False
+        user32.MonitorFromWindow.restype = ctypes.c_void_p
+        user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        hmon = user32.MonitorFromWindow(ctypes.c_void_p(hwnd), 2)
+        if not hmon:
+            return False
+        user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.POINTER(MONITORINFO)]
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if not user32.GetMonitorInfoW(ctypes.c_void_p(hmon), ctypes.byref(mi)):
+            return False
+        mon = mi.rcMonitor
+        tol = 2
+        covers = (rect.left <= mon.left + tol and rect.top <= mon.top + tol
+                  and rect.right >= mon.right - tol and rect.bottom >= mon.bottom - tol)
+        if not covers:
+            return False
+        # a normal maximized window has a caption and resize frame: not fullscreen
+        user32.GetWindowLongPtrW.restype = ctypes.c_longlong
+        user32.GetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        style = user32.GetWindowLongPtrW(ctypes.c_void_p(hwnd), -16)  # GWL_STYLE
+        user32.IsZoomed.argtypes = [ctypes.c_void_p]
+        if ((style & 0x00C00000) and (style & 0x00040000)
+                and user32.IsZoomed(ctypes.c_void_p(hwnd))):
+            return False
+        return True
     except Exception:
-        pass
+        return False
 
 
 # ---------------------------------------------------------------- assets ----
@@ -1042,6 +1153,9 @@ class Stage(QWidget):
         self._menu = None
         self._dirty = []  # previous frame dirty rects
         self._last_sig = None
+        self.hide_fullscreen = load_hide_fullscreen()
+        self._fs_hidden = False
+        self._fs_action = None
 
         self.setWindowTitle("Pixel Desktop Pet")
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
@@ -1054,6 +1168,10 @@ class Stage(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(16)  # ~60 fps; unchanged frames are skipped cheaply
+        if not sim:
+            self.fs_timer = QTimer(self)
+            self.fs_timer.timeout.connect(self._check_fullscreen)
+            self.fs_timer.start(400)
 
     # ---- window helpers ----
     def showEvent(self, ev):
@@ -1069,6 +1187,7 @@ class Stage(QWidget):
             self.set_click_through(True)
         except Exception:
             self._hwnd = None
+        self._check_fullscreen()
 
     def _kill_dwm_border(self):
         """Remove the 1px DWM frame Win11 draws around top-level windows."""
@@ -1113,11 +1232,71 @@ class Stage(QWidget):
             pass
 
     # ---- main loop ----
+    # ---- fullscreen auto-hide ----
+    def _check_fullscreen(self):
+        if self.sim:
+            return
+        hidden = bool(self.hide_fullscreen
+                      and _is_fullscreen_foreground(self._hwnd or 0))
+        if hidden != self._fs_hidden:
+            self._set_fs_hidden(hidden)
+
+    def _set_fs_hidden(self, hidden):
+        hidden = bool(hidden)
+        if hidden == self._fs_hidden:
+            return
+        self._fs_hidden = hidden
+        if hidden:
+            if self.drag_pet is not None:
+                p = self.drag_pet
+                p.dragging = False
+                p.stacked_on = None
+                p.state = "idle"
+                p.state_until = time.monotonic() + random.uniform(0.3, 1.0)
+                p.then_state = None
+                p.vx = 0.0
+                p.vy = 0.0
+                self.drag_pet = None
+            self.press_pet = None
+            self.press_pos = None
+            self.set_click_through(True)
+            self._dirty = []
+            self._last_sig = None
+        else:
+            self._last_sig = None
+            self.last_tick = time.monotonic()
+        self.update()
+
+    def set_hide_fullscreen(self, enabled):
+        self.hide_fullscreen = bool(enabled)
+        save_hide_fullscreen(self.hide_fullscreen)
+        act = self._fs_action
+        if act is not None:
+            try:
+                act.blockSignals(True)
+                act.setChecked(self.hide_fullscreen)
+                act.blockSignals(False)
+            except RuntimeError:
+                self._fs_action = None
+        if not self.hide_fullscreen:
+            self._set_fs_hidden(False)
+        else:
+            self._check_fullscreen()
+
+    def build_fullscreen_action(self, menu):
+        act = menu.addAction("全屏时隐藏（游戏/视频）")
+        act.setCheckable(True)
+        act.setChecked(self.hide_fullscreen)
+        act.toggled.connect(self.set_hide_fullscreen)
+        return act
+
     def tick(self):
         try:
             now = time.monotonic()
             dt = now - self.last_tick
             self.last_tick = now
+            if self._fs_hidden:
+                return
             self.world.step(dt, now)
             for p in self.world.pets:
                 p.anim_t += dt
@@ -1184,6 +1363,11 @@ class Stage(QWidget):
     # ---- paint ----
     def paintEvent(self, ev):
         painter = QPainter(self)
+        if self._fs_hidden:
+            painter.setCompositionMode(QPainter.CompositionMode_Source)
+            painter.fillRect(self.rect(), Qt.transparent)
+            painter.end()
+            return
         painter.setRenderHint(QPainter.Antialiasing, False)
         painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
         ox, oy = self.origin.x(), self.origin.y()
@@ -1383,6 +1567,7 @@ class Stage(QWidget):
         act_wake = menu.addAction("全部唤醒")
         act_party = menu.addAction("来点碰撞！")
         self.build_pet_menu(menu)
+        self.build_fullscreen_action(menu)
         menu.addSeparator()
         act_quit = menu.addAction("退出")
         act = menu.exec(global_pos)
@@ -1405,22 +1590,36 @@ class Stage(QWidget):
             self.party()
 
     def party(self):
+        """Send every pet leaping toward a shared point so they collide loudly."""
         now = time.monotonic()
-        pets = self.world.pets
+        pets = [p for p in self.world.pets if not p.dragging]
         if not pets:
             return
+        s = self.world.screen_at(sum(p.x for p in pets) / len(pets))
+        cx = s.x() + s.width() / 2
+        floor = s.y() + s.height()
         for p in pets:
-            if p.stacked_on:
-                continue
-            p.state = "walk"
-            p.state_until = now + random.uniform(2.0, 4.0)
+            if p.stacked_on is not None:
+                p.stacked_on = None
+                p.prev_y = p.y
+                p.stack_block_until = now + 0.35
+            p.state = "dangle"
+            p.state_until = now + 3.0
             p.then_state = None
-            # send them toward the screen centre so they collide
-            s = self.world.screen_at(p.x)
-            centre = s.x() + s.width() / 2
-            target = centre if random.random() < 0.5 else pets[0].x
-            p.facing = 1 if target > p.x else -1
-            p.vx = WALK_SPEED[p.kind] * p.facing
+            p.action = ""
+            p.stack_block_until = now + 0.2
+            dx = cx - p.x
+            if abs(dx) < 1.0:
+                dx = random.choice((-1.0, 1.0)) * random.uniform(30.0, 80.0)
+            direction = 1 if dx > 0 else -1
+            speed = max(320.0, min(900.0, abs(dx) / 0.55))
+            p.facing = direction
+            p.vx = direction * speed
+            p.vy = -random.uniform(360.0, 460.0)
+            p.next_act = now + random.uniform(2.5, 5.0)
+            self.world.spawn_fx("spark", p.x, p.top, -direction * 25.0, -70.0, 0.45, 0.8)
+        self.world.spawn_fx("bang", cx, floor - 120.0, 0.0, -40.0, 0.6, 1.0)
+        self.world.stats["shows"] += 1
 
 
 def make_tray(app: QApplication, stage: Stage):
@@ -1430,6 +1629,7 @@ def make_tray(app: QApplication, stage: Stage):
     menu = QMenu()
     act_party = menu.addAction("来点碰撞！")
     stage.build_pet_menu(menu)
+    stage._fs_action = stage.build_fullscreen_action(menu)
     act_quit = menu.addAction("退出")
     act_party.triggered.connect(stage.party)
     act_quit.triggered.connect(app.quit)
@@ -1611,6 +1811,31 @@ def selftest():
     gx = s1.x + s1.w + 4.0
     assert stage.pet_at(gx, 890.0) is s2, (gx, stage.pet_at(gx, 890.0))
     stage.world = old_world
+    # party burst: every pet leaps toward the centre and actually bumps
+    w7 = World(world.assets, rects, now)
+    p1, p2 = w7.pets[0], w7.pets[1]
+    w7.pets = [p1, p2]
+    for p in (p1, p2):
+        p.stacked_on = None
+        p.dragging = False
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.y = 900.0
+    p1.x, p2.x = 300.0, 1300.0
+    old_world7 = stage.world
+    stage.world = w7
+    bumps_before_party = w7.stats["bumps"]
+    now = time.monotonic()  # party() stamps timers with the real clock
+    stage.party()
+    assert p1.vx > 0 and p2.vx < 0, (p1.vx, p2.vx)
+    assert p1.vy < 0 and p2.vy < 0, (p1.vy, p2.vy)
+    for i in range(100):
+        now += 1 / 60
+        w7.step(1 / 60, now)
+    assert w7.stats["bumps"] > bumps_before_party, w7.stats
+    stage.world = old_world7
     msg = f"selftest OK {world.stats} pets: {[p.kind for p in world.pets]}"
     try:
         (DATA_DIR / "selftest.txt").write_text(msg + "\n", encoding="utf-8")
