@@ -127,6 +127,10 @@ Sections 1-4 above are the upstream notices and are retained unchanged.
                       so the mini crabs' feet touch the ground; click poke
                       styles, per-kind random action pools with additional
                       rig poses, rainbow-cat event)
+                      2026-12-24 (rainbow-cat eyes preserved, crush-on-drop,
+                      draggable activity anchor, acceleration lean, plugin-style
+                      poke sequence, close-range stacking, fast-drag crush
+                      sweep, mini-pet frame lookup fix; v1.7.0 / v1.7.1)
   Modifier:           Pixel Desktop Pet contributors
                       (repository owner: https://github.com/Gauss175/pixel-desktop-pet)
   Based on:           Pixel Companion 1.1.0 by CryingCamel

@@ -7,6 +7,7 @@
 #                2026-12-23 - fullscreen auto-hide, livelier party burst, mini-anchor fix.
 #                2026-12-23 - click poke styles, rainbow cat, per-kind random poses.
 #                2026-12-24 - rainbow cat eyes kept, crush-on-drop, anchor prop, stack lean.
+#                2026-12-24 - anchor paint fix, close-range stacking, drag crush sweep, mini-pet frame fix.
 """Pixel Desktop Pet - standalone desktop version of the DSH Pixel Companion mascots.
 
 Renders the Clawd / cat / dragon / whale mascots and the three mini crabs
@@ -462,6 +463,8 @@ class Pet:
         self.sleepy_roll = random.random()
         self.prev_x = float(x)
         self.drag_prev_x = float(x)
+        self.drag_prev_y = float(floor_y)
+        self.stack_grace_until = -10.0
         self.last_drag_move_t = -10.0
         self.drag_prev_vx = 0.0
         self.drag_acc = 0.0
@@ -1304,7 +1307,10 @@ class World:
                     continue
                 if self.stacked_above(q, p):
                     continue
-                if p.prev_y > q.top + 10.0:
+                near_x = abs(p.x - q.x) <= q.w * 0.75
+                low_release = (now < p.stack_grace_until and near_x
+                               and p.y <= q.top + max(16.0, q.h * 0.85))
+                if p.prev_y > q.top + 10.0 and not low_release:
                     continue
                 if p.y < q.top - 1.0:
                     continue
@@ -1313,7 +1319,9 @@ class World:
                     continue
                 if abs(p.x - q.x) > q.w * 0.95:
                     continue
-                if best is None or q.top < best.top:
+                if best is None or q.top < best.top - 6.0 or (
+                        abs(q.top - best.top) <= 6.0
+                        and abs(p.x - q.x) < abs(p.x - best.x)):
                     best = q
             if best is not None:
                 self._stack(p, best, max(0.0, p.vy))
@@ -1358,12 +1366,19 @@ class World:
                 continue
             # a hard downward descent (thrown from above) crushes the pet below
             if d.vy >= DRAG_CRUSH_SPEED:
+                prev_bottom = d.drag_prev_y
                 for o in pets:
                     if o is d or o.dragging:
                         continue
                     if self.stacked_above(o, d) or now < o.crush_cd:
                         continue
-                    if d.prev_y > o.top + 4.0 or d.y < o.top - 2.0:
+                    # swept check: the dragged pet's bottom must cross the
+                    # target's top between pointer samples (the old check
+                    # compared only the current position, so a fast slam
+                    # could skip over a 6px window and miss the crush)
+                    if max(prev_bottom, d.y) < o.top - 2.0:
+                        continue
+                    if min(prev_bottom, d.y) > o.top + 8.0:
                         continue
                     if min(d.right, o.right) - max(d.left, o.left) <= 0.0:
                         continue
@@ -1372,6 +1387,7 @@ class World:
                         d.vx *= 0.55
                         d.drag_prev_vx = d.vx
                         d.drag_acc = 0.0
+                        d.drag_prev_y = d.y
             # a fresh grab (or a tiny nudge while selecting a pet) must not
             # count as a slam: the pet has to be dragged a real distance first
             if now - d.drag_start_t < 0.14 or d.drag_travel < 42.0:
@@ -1464,7 +1480,7 @@ class World:
         elif p.state in ("happy", "pet", "squash", "flat"):
             # use frames
             pass
-        elif (p.stacked_on is not None and abs(p.bal_rot) > 1.5
+        elif (p.stacked_on is not None and abs(p.bal_rot) > 1.5 and not p.mini
               and "balance" in self.assets.main[p.kind]):
             pose = "balance"
         elif (p.vy < -40 and p.stacked_on is None and p.state != "sleep"
@@ -1476,7 +1492,7 @@ class World:
             pose = "sleep"
         elif p.state == "idle":
             pose = "idle"
-        elif p.state in SHOW_POSES and p.state in self.assets.main[p.kind]:
+        elif not p.mini and p.state in SHOW_POSES and p.state in self.assets.main[p.kind]:
             pose = p.state
         else:
             pose = "idle"
@@ -1873,14 +1889,6 @@ class Stage(QWidget):
         painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
         ox, oy = self.origin.x(), self.origin.y()
         now = time.monotonic()
-        # activity anchor prop (24x30, bottom-aligned to the pet floor line)
-        if self.anchor_enabled:
-            prop = self._anchor_pixmap()
-            if prop is not None and not prop.isNull():
-                painter.setOpacity(1.0)
-                painter.drawPixmap(QPointF(self.anchor_x - ox - ANCHOR_W / 2.0,
-                                           self._anchor_floor_y() - oy - ANCHOR_H),
-                                   prop)
         pets = sorted(self.world.pets, key=lambda p: (p.dragging, -p.y))
         for p in pets:
             pm = self.world.frame_for(p, now)
@@ -1919,35 +1927,15 @@ class Stage(QWidget):
                         painter.fillRect(QRectF(sx, sy - 3, 3, 3), QColor("#FFFFFF"))
                         painter.fillRect(QRectF(sx, sy + 3, 3, 3), QColor("#FFFFFF"))
             painter.restore()
-    def paintEvent(self, ev):
-        painter = QPainter(self)
-        if self._fs_hidden:
-            painter.setCompositionMode(QPainter.CompositionMode_Source)
-            painter.fillRect(self.rect(), Qt.transparent)
-            painter.end()
-            return
-        painter.setRenderHint(QPainter.Antialiasing, False)
-        painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
-        ox, oy = self.origin.x(), self.origin.y()
-        now = time.monotonic()
-        pets = sorted(self.world.pets, key=lambda p: (p.dragging, -p.y))
-        for p in pets:
-            pm = self.world.frame_for(p, now)
-            if p.kind == "cat" and now < p.rainbow_until:
-                pm = self._rainbow_pixmap(pm, now)
-            anchor = META["anchor"]["mini"] if p.mini else META["anchor"]["main"]
-            painter.save()
-            painter.translate(p.x - ox, p.y - oy)
-            if p.facing < 0 and (p.dragging or p.state in ("walk", "dangle")):
-                painter.scale(-1, 1)
-            sq = p.squash_scale
-            if sq < 0.999:
-                pivot_y = pm.height() - anchor["y"]
-                painter.translate(0, pivot_y)
-                painter.scale(1.0 + 0.35 * (1.0 - sq), sq)
-                painter.translate(0, -pivot_y)
-            painter.drawPixmap(QPointF(-anchor["x"], -anchor["y"]), pm)
-            painter.restore()
+        # activity anchor prop (24x30, bottom-aligned to the pet floor line),
+        # drawn above the pets so it is always visible and draggable
+        if self.anchor_enabled:
+            prop = self._anchor_pixmap()
+            if prop is not None and not prop.isNull():
+                painter.setOpacity(1.0)
+                painter.drawPixmap(QPointF(self.anchor_x - ox - ANCHOR_W / 2.0,
+                                           self._anchor_floor_y() - oy - ANCHOR_H),
+                                   prop)
         for e in self.world.fx:
             if e["name"] == "chroma":
                 frac = e["age"] / e["life"]
@@ -2020,7 +2008,7 @@ class Stage(QWidget):
         p.action = ""
         p.next_act = now + random.uniform(1.5, 4.0)
         p.stacked_on = None  # detach from whatever it was perched on
-        p.stack_block_until = now + 0.15
+        p.stack_block_until = 0.0
         p.state = "dangle"
         p.vx = 0.0
         p.vy = 0.0
@@ -2032,6 +2020,7 @@ class Stage(QWidget):
         p.drag_acc = 0.0
         p.drag_prev_vx = 0.0
         p.drag_prev_x = p.x
+        p.drag_prev_y = p.y
         p.last_drag_move_t = now
         p.drag_start_t = now
         p.drag_travel = 0.0
@@ -2077,6 +2066,7 @@ class Stage(QWidget):
         floor_y = s.y() + s.height()
         ny = min(ny, floor_y - 1)
         p.drag_travel += math.hypot(nx - p.x, ny - p.y)
+        p.drag_prev_y = p.y
         p.vx = max(-1500.0, min(1500.0, (nx - p.x) / dt))
         p.vy = max(-1500.0, min(1500.0, (ny - p.y) / dt))
         p.x, p.y = nx, ny
@@ -2111,7 +2101,11 @@ class Stage(QWidget):
         p.vx = max(-1500.0, min(1500.0, p.vx * 0.85))
         p.vy = max(-1500.0, min(1500.0, p.vy * 0.85))
         p.last_drag_move_t = -10.0
-        p.stack_block_until = time.monotonic() + 0.1
+        p.drag_prev_y = p.y
+        p.stack_block_until = 0.0
+        # just released: allow a soft landing on a pet even if the pointer was
+        # released slightly overlapping its body (close-range stacking)
+        p.stack_grace_until = time.monotonic() + 0.45
         ev.accept()
 
     # ---- menu / tray ----
@@ -2638,6 +2632,114 @@ def selftest():
     for i in range(30):
         w13.step(1 / 60, now + (i + 1) / 60)
     assert abs(rider.bal_rot) < 0.5, rider.bal_rot
+    # close-range drop: releasing a pet that already overlaps the upper part
+    # of another pet must stack it instead of bouncing it aside
+    w14 = World(world.assets, rects, now)
+    lo_p, hi_p = w14.pets[0], w14.pets[1]
+    w14.pets = [lo_p, hi_p]
+    for p in (lo_p, hi_p):
+        p.stacked_on = None
+        p.dragging = False
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.knock_cd = -10.0
+    hi_p.x, hi_p.y = 800.0, 900.0
+    lo_p.x = 800.0
+    lo_p.y = hi_p.top + hi_p.h * 0.45
+    lo_p.dragging = True
+    lo_p.state = "dangle"
+    lo_p.vx = 0.0
+    lo_p.vy = 0.0
+    lo_p.drag_prev_y = lo_p.y
+    lo_p.drag_start_t = now - 0.2
+    lo_p.drag_travel = 80.0
+    lo_p.last_drag_move_t = -10.0
+    # what mouseReleaseEvent does on drop
+    lo_p.dragging = False
+    lo_p.stack_block_until = 0.0
+    lo_p.stack_grace_until = now + 100.0
+    for i in range(30):
+        w14.step(1 / 60, now + (i + 1) / 60)
+    assert lo_p.stacked_on is hi_p, ("close drop", lo_p.snapshot(), hi_p.snapshot())
+    # fast drag crossing the victim's top in a single frame must still crush
+    w15 = World(world.assets, rects, now)
+    fd, fo = w15.pets[0], w15.pets[1]
+    w15.pets = [fd, fo]
+    for p in (fd, fo):
+        p.stacked_on = None
+        p.dragging = False
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.knock_cd = -10.0
+        p.crush = 0.0
+        p.crush_cd = -10.0
+    fo.x, fo.y = 800.0, 900.0
+    fd.dragging = True
+    fd.state = "dangle"
+    fd.x = 800.0
+    fd.y = fo.top + 8.0
+    fd.drag_prev_y = fo.top - 60.0
+    fd.drag_prev_x = fd.x
+    fd.vy = 1400.0
+    fd.vx = 0.0
+    fd.drag_acc = 0.0
+    fd.drag_travel = 200.0
+    fd.drag_start_t = now - 0.5
+    fd.last_drag_move_t = now
+    crushes_before = w15.stats["crushes"]
+    w15.step(1 / 60, now)
+    assert fo.crush > 0.8 and w15.stats["crushes"] == crushes_before + 1, (
+        fo.crush, w15.stats, fo.snapshot())
+    # activity anchor must actually be painted (single paintEvent, drawn above pets)
+    stage.world.pets = []
+    stage.world.fx = []
+    stage.anchor_x = 800.0
+    stage.anchor_enabled = True
+    stage._fs_hidden = False
+    img = QImage(stage.size(), QImage.Format_ARGB32_Premultiplied)
+    img.fill(Qt.transparent)
+    stage.render(img)
+    fy = stage._anchor_floor_y()
+    ax0 = int(stage.anchor_x - stage.origin.x() - ANCHOR_W / 2.0)
+    ay0 = int(fy - stage.origin.y() - ANCHOR_H)
+    anchor_px = 0
+    for yy in range(max(0, ay0), min(img.height(), ay0 + int(ANCHOR_H))):
+        for xx in range(max(0, ax0), min(img.width(), ax0 + int(ANCHOR_W))):
+            if (img.pixel(xx, yy) >> 24) & 0xFF:
+                anchor_px += 1
+    assert anchor_px > 80, anchor_px
+    stage.anchor_enabled = False
+    img2 = QImage(stage.size(), QImage.Format_ARGB32_Premultiplied)
+    img2.fill(Qt.transparent)
+    stage.render(img2)
+    off_px = 0
+    for yy in range(max(0, ay0), min(img2.height(), ay0 + int(ANCHOR_H))):
+        for xx in range(max(0, ax0), min(img2.width(), ax0 + int(ANCHOR_W))):
+            if (img2.pixel(xx, yy) >> 24) & 0xFF:
+                off_px += 1
+    assert off_px == 0, off_px
+    stage.anchor_enabled = True
+    # mini pets must never reach the main-only sprite lookup in frame_for
+    # (leaning mini riders / SHOW_POSES states used to raise KeyError 'shades')
+    w16 = World(world.assets, rects, now)
+    mn = next(p for p in w16.pets if p.kind == "shades" and p.mini)
+    mb = next(p for p in w16.pets if not p.mini and p.kind != mn.kind)
+    w16.pets = [mb, mn]
+    mb.x, mb.y = 700.0, 900.0
+    mn.stacked_on = mb
+    mn.rel_x = 0.0
+    mn.x, mn.y = mb.x, mb.top
+    mn.bal_rot = 6.0
+    mn.state = "tilt"
+    assert w16.frame_for(mn, now) is not None
+    mn.stacked_on = None
+    for st in ("tilt", "jiggle", "wow", "sulk", "groom"):
+        mn.state = st
+        assert w16.frame_for(mn, now) is not None
     # every kind's random pose pool is backed by loaded sprite frames
     for kind in MAIN_KINDS:
         kind_poses = set(DAILY_POOL[kind]) | set(ROAM_SHARED_POSES) | set(EGG_POSES)
