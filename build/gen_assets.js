@@ -98,7 +98,7 @@ function save(name, cv) {
   return file;
 }
 
-const meta = { main: {}, mini: {}, fx: {}, anchor: { main: { x: 48, y: 81 }, mini: { x: 20, y: 22 } } };
+const meta = { main: {}, mini: {}, fx: {}, props: {}, anchor: { main: { x: 48, y: 81 }, mini: { x: 20, y: 22 } } };
 const MAIN = ['clawd', 'cat', 'dragon', 'whale'];
 const POSES = {
   idle: { frames: 8, opts: () => ({}) },
@@ -191,6 +191,16 @@ for (const name of ['heart', 'spark', 'note', 'bang', 'sweat', 'tilde', 'q', 've
   rig.drawLayerSet(cv.ctx, 14, 16, 3, rig.PALETTES.clawd, [layer]);
   save('fx_' + name, cv);
   meta.fx[name] = 'fx_' + name + '.png';
+}
+// habitat anchor props (same 24x30 css-px sprites as the companion plugin)
+for (const [name, key] of Object.entries({ cactus: 'habCactus', lamp: 'habLamp', hourglass: 'habHourglass' })) {
+  const spr = rig.PROPS[key];
+  if (!spr) continue;
+  const cv = makeCanvas(24, 30);
+  const oy = Math.max(0, Math.floor(30 / 3) - spr.rows.length);
+  rig.drawLayerSet(cv.ctx, 0, oy, 3, rig.PALETTES.clawd, [spr]);
+  save('prop_' + key, cv);
+  meta.props[name] = 'prop_' + key + '.png';
 }
 fs.writeFileSync(path.join(OUT, 'meta.json'), JSON.stringify(meta, null, 1));
 console.log('done', Object.keys(meta.main), Object.keys(meta.fx));

@@ -3494,6 +3494,11 @@
   "z1": "fx_z1.png",
   "z2": "fx_z2.png"
  },
+ "props": {
+  "cactus": "prop_habCactus.png",
+  "lamp": "prop_habLamp.png",
+  "hourglass": "prop_habHourglass.png"
+ },
  "anchor": {
   "main": {
    "x": 48,

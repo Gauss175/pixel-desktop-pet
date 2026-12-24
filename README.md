@@ -18,14 +18,16 @@
 - 透明、鼠标可穿透的置顶覆盖层（Windows 11 上会去除 1px 的 DWM 边框），只有宠物本体响应鼠标。
 - 2D 小物理世界：重力、按显示器工作区落地的地面、边缘反弹；宠物之间碰撞带质量权重、反冲小跳与表情/特效。
 - **叠放**：宠物落到另一只头上会叠上去并跟随底座移动；堆叠可任意层；上方的重量会把下方宠物压扁（阻尼弹簧 squash）；叠在头上的宠物停几秒（4–8 秒）后会自己跳开。
-- **拖拽 / 投掷**：按住拖动可以拎起宠物（悬挂姿势），松手带速度扔出；快速甩动撞到别的宠物会把它撞飞并进入眩晕（扁平、星星环绕），头上的乘客也会被甩落；从高处落到别的宠物上会把下面的宠物压扁。
+- **拖拽 / 投掷**：按住拖动可以拎起宠物（悬挂姿势），松手带速度扔出；快速甩动撞到别的宠物会把它撞飞并进入眩晕（扁平、星星环绕），头上的乘客也会被甩落；从高处（约 450px 以上）落下或快速向下拖拽（约 950px/s 以上）砸到别的宠物上，会把下面的宠物砸扁（压到很扁、触发撞击特效并短暂定住），头上的乘客也会被震落。
 - **随机表演**：空闲时宠物会从各自种类的动作池中随机挑选表演，和插件里的聊天宠物一致：Clawd 会打磨（polish）、吃东西、伸懒腰；小猫会理毛、吃鱼、追逐光点（chaseDot）、猫咪伸懒腰与打哈欠伸展（yawnStretch）；小龙会喷火（dragonFlame）；小鲸会喷水柱（whaleSpout）；所有宠物还共享挥手、挥手示意、深夜小酌、写字以及各类斜杠动作（plan/goal/boost/team/browser/compact/schedule/grill/learnBook/learnBulb）和彩蛋动作（onFire、cheerSticks、rickroll、siren）等，并伴随漂浮特效（音符/爱心/星星/青筋等）。深夜（23:00–05:00）打哈欠/伸懒腰类动作出现概率更高。
-- **七彩彩虹猫**：小猫在空闲随机表演时有一定概率（约 16%）触发彩虹事件——全身变成流动的彩虹渐变色并原地转圈跳跃，持续约 1.7 秒，参考插件的随机表现（属于随机事件，不一定每次都会出现）。
+- **七彩彩虹猫**：小猫在空闲随机表演时有一定概率（约 16%）触发彩虹事件——身体与阴影变成流动的彩虹渐变色（眼睛等其它像素保持原样），耳尖冒白星，并原地转圈跳跃，持续约 1.7 秒，参考插件的随机表现（属于随机事件，不一定每次都会出现）。
 - **随机跳到邻居身上**：同一地面上近距离的宠物偶尔（约 16% 的随机动作机会）会跳上另一只的肩膀，落上去时轻轻压扁一下。
+- **加速度倾斜**：叠在底座上的宠物会随底座的加速 / 减速左右倾斜（使用 `balance` 姿势），底座停下后慢慢回正。
+- **活动锚点**：在右键菜单 / 托盘菜单勾选 `锚点限制活动范围` 后，屏幕上出现一个可拖动的栖息地道具（23:00–05:00 是台灯，其余时间是仙人掌），宠物只能在该锚点左右各 360px 的范围内活动，拖拽宠物时也会被夹在范围内；`重置锚点位置` 把它放回当前屏幕中央。开关与位置保存在 `settings.json`（`anchor_enabled`、`anchor_x`，默认开启）。
 - **AI**：空闲、散步（65% 概率朝另一只走以引发碰撞）、跳跃、表情；约 12 秒后会睡着；被拖动、碰撞或撞飞会打断当前动作。
 - **全屏自动隐藏**：检测到前台窗口是无边框全屏应用（游戏、视频播放器等）时，宠物与覆盖层自动隐藏且完全透明，退出全屏后立即恢复；可在右键菜单 / 托盘菜单中勾选 `全屏时隐藏（游戏/视频）` 开启或关闭，设置保存在 `settings.json`（`hide_fullscreen`，默认开启）。
 - **来点碰撞！**：触发时所有宠物解除叠放、高高跃起并朝屏幕中央相互对撞，伴随火花/惊叹特效，而不是仅仅聚拢在一起。
-- **菜单**：右键宠物或托盘图标：`宠物选择`（勾选启用的宠物，保存在 `settings.json`，默认 7 只全开）、`全部唤醒`、`全屏时隐藏（游戏/视频）`（默认开启，可勾选）、`来点碰撞！`、`退出`。
+- **菜单**：右键宠物或托盘图标：`宠物选择`（勾选启用的宠物，保存在 `settings.json`，默认 7 只全开）、`全部唤醒`、`全屏时隐藏（游戏/视频）`（默认开启，可勾选）、`锚点限制活动范围`（默认开启，可勾选）、`重置锚点位置`、`来点碰撞！`、`退出`。
 - 单实例运行；空闲 CPU 约 1%；无网络请求，无数据收集；运行时数据只写入 `%LOCALAPPDATA%\PixelDesktopPet\`（`settings.json`、`error.log`）。
 - 仅支持 Windows（使用 Win32 扩展样式实现点击穿透与光标轮询）。
 
@@ -46,8 +48,9 @@ python pet.py          # 或双击 run.bat（使用 pythonw，无控制台窗口
 
 ### 操作
 
-- **单击宠物**（按下并原地松开）：不再只有单一的开心反应——第一次点击会按种类给出不同互动（小猫 45% 理毛、小龙 55% 喷火、小鲸 55% 喷水柱，其余为开心蹦跳 + 星星）；4.5 秒内连续点击会依次触发 jiggle（摆动 + 音符）→ tilt（歪头 + 问号）→ wow（惊讶 + 跳起 + 惊叹号）→ sulk（生闷气 + 青筋）并重置计数，类似插件里的连点互动。迷你螃蟹点击会随机冒出爱心/音符/星星并开心跳一下。不会拎起，也不会撞到旁边宠物。并排站立的宠物会选中指针真正落在其身体上的那只。
-- **按住左键拖动宠物**（移动超过几像素才算拖拽）：拎起（悬挂姿势），会随你的移动摆动；松手可抛出，落地有压扁与弹跳。用力/突然甩动撞到另一只宠物会把它**撞飞**（力度随拖动速度和加速度增大），并让它**眩晕**（扁平、星星绕圈）一两秒，它头上的宠物也会被甩下。拖走叠在别的宠物上的那只时会干净地分离。从高处落下会按质量把下面的宠物压扁。
+- **单击宠物**（按下并原地松开）：不再只有单一的开心反应——第一次点击会按种类给出不同互动（小猫 45% 理毛、小龙 55% 喷火、小鲸 55% 喷水柱，其余为开心蹦跳 + 星星）；4.5 秒内连续点击会依次触发 jiggle（摆动 + 音符）→ tilt（歪头 + 问号）→ wow（惊讶 + 跳起 + 惊叹号）→ sulk（生闷气 + 青筋）并重置计数，类似插件里的连点互动。迷你螃蟹点击会随机冒出爱心/音符/星星并开心跳一下。每次互动起跳前有约 0.2 秒的预备下蹲，落地带压扁回弹，单只宠物时真的会跳起来。不会拎起，也不会撞到旁边宠物。并排站立的宠物会选中指针真正落在其身体上的那只。
+- **按住左键拖动宠物**（移动超过几像素才算拖拽）：拎起（悬挂姿势），会随你的移动摆动；松手可抛出，落地有压扁与弹跳。用力/突然甩动撞到另一只宠物会把它**撞飞**（力度随拖动速度和加速度增大），并让它**眩晕**（扁平、星星绕圈）一两秒，它头上的宠物也会被甩下。拖走叠在别的宠物上的那只时会干净地分离。从高处（约 450px 以上）落下或向下猛拖（约 950px/s 以上）砸到下面的宠物会把它**砸扁**。
+- **拖动锚点**：勾选 `锚点限制活动范围` 后，按住屏幕上的仙人掌/台灯道具左右拖动即可移动锚点（宠物活动范围随之移动），松手位置会保存。
 - **右键宠物**：菜单如上；托盘图标有相同菜单，即使一只宠物都没启用也可以切换。
 - 空白桌面区域保持点击穿透。
 
@@ -81,7 +84,7 @@ python pet.py          # 或双击 run.bat（使用 pythonw，无控制台窗口
 
 ### 构建 exe
 
-需要 `pip install PySide6 pyinstaller`（应用版本 1.6.0）：
+需要 `pip install PySide6 pyinstaller`（应用版本 1.7.0）：
 
 ```bat
 build\build.bat
@@ -131,14 +134,16 @@ node build/gen_assets.js
 - Transparent, click-through always-on-top overlay (removes the 1px Windows 11 DWM border); only the pets themselves receive the mouse.
 - Small 2D physics world: gravity, ground at the bottom of each monitor's work area, screen-edge bounce; pet-vs-pet collisions with mass-weighted impulses, a small recoil hop, reaction poses and contact-point effects.
 - **Stacking**: a pet landing on another pet's head perches there and rides along as the base moves; stacks can be any depth; the weight above visibly squashes the pets below with a damped spring; riders hop off by themselves after 4–8 seconds.
-- **Drag / throw**: pick a pet up with the left mouse button (dangle pose), throw it on release (velocity is kept); slamming into another pet with a fast/sudden drag knocks it away (power scales with drag speed and acceleration) and leaves it dizzy (flattened, circling stars) for a second or two while its riders are thrown off; dropping a pet from a height squashes the pets below proportionally to its mass.
+- **Drag / throw**: pick a pet up with the left mouse button (dangle pose), throw it on release (velocity is kept); slamming into another pet with a fast/sudden drag knocks it away (power scales with drag speed and acceleration) and leaves it dizzy (flattened, circling stars) for a second or two while its riders are thrown off; a pet dropped from about 450 px or more, or dragged downward at about 950 px/s or faster, **crushes** the pet underneath flat (with impact effects and a brief freeze) and shakes riders loose.
 - **Random shows**: idle pets pick a random performance from their kind's pool, matching the chat pets — Clawd polishes/eats/stretches; the cat grooms, eats fish, chases dots (`chaseDot`), does the kitty stretch and a yawning stretch (`yawnStretch`); the dragon breathes fire (`dragonFlame`); the whale spouts water (`whaleSpout`); all pets share wave, salute, midnight sip, `write`, the slash poses (plan/goal/boost/team/browser/compact/schedule/grill/learnBook/learnBulb) and the egg poses (`onFire`, `cheerSticks`, `rickroll`, `siren`), with floating fx (note, heart, spark, vein, …). Late at night (23:00–05:00) yawn/stretch poses are more likely.
-- **Rainbow cat**: while picking a random show, the cat has a chance (about 16%) to trigger the rainbow event — its coat turns into a flowing rainbow gradient and it hops in place for about 1.7 s, mirroring the plugin's random moment (a random event, so it does not happen every time).
+- **Rainbow cat**: while picking a random show, the cat has a chance (about 16%) to trigger the rainbow event — its coat and shadow turn into a flowing rainbow gradient (eyes and other pixels stay untouched), white stars sparkle on its ears, and it hops in place for about 1.7 s, mirroring the plugin's random moment (a random event, so it does not happen every time).
 - **Leap onto a friend**: when another pet stands close on the same floor, a pet occasionally (about 16% of random-action chances) leaps onto its shoulders and lands there with a soft squash.
+- **Acceleration lean**: riders on a base lean with the base's acceleration / deceleration (using the `balance` pose) and settle back once the base stops.
+- **Activity anchor**: tick `锚点限制活动范围` in the right-click / tray menu to show a draggable habitat prop (a lamp from 23:00 to 05:00, otherwise a cactus); pets roam only within ±360 px of the anchor and dragged pets are clamped inside the range; `重置锚点位置` puts it back at the centre of the current screen. The switch and position are stored in `settings.json` (`anchor_enabled`, `anchor_x`; enabled by default).
 - **AI**: idles, walks (65% of the time toward another pet so collisions actually happen), hops, emotes; can fall asleep after about 12 s awake; dragging, collisions or a knock interrupt the current action.
 - **Fullscreen auto-hide**: when a borderless fullscreen app (a game, a video player, ...) is in the foreground, the pets and the overlay hide themselves completely (fully transparent) and come back as soon as the fullscreen app loses focus; turn this off/on with `全屏时隐藏（游戏/视频）` in the right-click or tray menu (stored as `hide_fullscreen` in `settings.json`, enabled by default).
 - **来点碰撞！**: releases every stack, launches all pets high and toward the center of their screen so they actually collide in mid-air, with spark/bang effects — not just crowding together.
-- **Menu**: right-click a pet or the tray icon for `宠物选择` (pet selection checkboxes, remembered in `settings.json`; all seven enabled by default), `全部唤醒` (wake everyone up), `全屏时隐藏（游戏/视频）` (fullscreen auto-hide toggle, enabled by default), `来点碰撞！` (send pets leaping and bumping into each other), `退出` (quit).
+- **Menu**: right-click a pet or the tray icon for `宠物选择` (pet selection checkboxes, remembered in `settings.json`; all seven enabled by default), `全部唤醒` (wake everyone up), `全屏时隐藏（游戏/视频）` (fullscreen auto-hide toggle, enabled by default), `锚点限制活动范围` (activity anchor toggle, enabled by default), `重置锚点位置` (reset anchor), `来点碰撞！` (send pets leaping and bumping into each other), `退出` (quit).
 - Single instance; idle CPU around 1%; no network requests, no data collection; runtime data is written only to `%LOCALAPPDATA%\PixelDesktopPet\` (`settings.json`, `error.log`).
 - Windows only (uses Win32 extended styles for click-through and cursor polling).
 
@@ -159,8 +164,9 @@ python pet.py          # or double-click run.bat (pythonw, no console window)
 
 ### Controls
 
-- **Click a pet** (press and release without moving): no longer a single happy reaction — the first tap varies by species (cat 45% groom, dragon 55% dragonFlame, whale 55% whaleSpout, otherwise a happy hop with sparks); repeated taps within 4.5 s cycle through jiggle (wiggle + note) → tilt (tilted head + question mark) → wow (surprised hop + bang) → sulk (fuming + vein) and then reset the counter, like the plugin's multi-tap interaction. Tapping a mini crab pops a random heart/note/spark and a happy hop. Nothing is picked up and no neighbour gets bumped. When pets stand side by side, the click picks the pet the pointer is actually on (closer to its body).
-- **Drag a pet** with the left mouse button (starts after the pointer moves a few pixels): picks it up (dangle pose); it swings with your movement and can be thrown, landing with a squash and a bounce. Hitting another pet with a deliberate fast/sudden drag **knocks it away** (power scales with drag speed and acceleration; a fresh grab or a tiny nudge does not count — the pet must have been dragged a real distance and be moving toward the target) and leaves it **dizzy** (flattened, stars circling) for a second or two while anyone on its head gets thrown off. Dragging a pet that is perched on another detaches it cleanly. A pet dropped from a height **squashes** the pets underneath it (and anything resting below) proportionally to its mass, and stacked pets stay planted on their base as it walks or hops.
+- **Click a pet** (press and release without moving): no longer a single happy reaction — the first tap varies by species (cat 45% groom, dragon 55% dragonFlame, whale 55% whaleSpout, otherwise a happy hop with sparks); repeated taps within 4.5 s cycle through jiggle (wiggle + note) → tilt (tilted head + question mark) → wow (surprised hop + bang) → sulk (fuming + vein) and then reset the counter, like the plugin's multi-tap interaction. Tapping a mini crab pops a random heart/note/spark and a happy hop. Each interaction has about a 0.2 s anticipation crouch before jumping and lands with a squash bounce, so a lone pet really hops. Nothing is picked up and no neighbour gets bumped. When pets stand side by side, the click picks the pet the pointer is actually on (closer to its body).
+- **Drag a pet** with the left mouse button (starts after the pointer moves a few pixels): picks it up (dangle pose); it swings with your movement and can be thrown, landing with a squash and a bounce. Hitting another pet with a deliberate fast/sudden drag **knocks it away** (power scales with drag speed and acceleration; a fresh grab or a tiny nudge does not count — the pet must have been dragged a real distance and be moving toward the target) and leaves it **dizzy** (flattened, stars circling) for a second or two while anyone on its head gets thrown off. Dragging a pet that is perched on another detaches it cleanly.
+- **Drag the anchor**: with `锚点限制活动范围` ticked, drag the cactus / lamp prop left and right to move the anchor (the pets' roaming range moves with it); the position is saved on release. A pet dropped from about 450 px or more, or dragged downward at about 950 px/s or faster, **crushes** the pets underneath it flat (with impact effects and a brief freeze), and stacked pets stay planted on their base as it walks or hops.
 - **Right-click a pet**: the menu described above; the tray icon has the same menus, so pets can be toggled even when none are enabled.
 - Empty desktop areas stay click-through; only the pets themselves catch the mouse.
 
@@ -196,7 +202,7 @@ Sprite frames come from the original Pixel Companion rig (`build/rig-extract.js`
 
 ### Build the exe
 
-Requires `pip install PySide6 pyinstaller` (app version 1.6.0):
+Requires `pip install PySide6 pyinstaller` (app version 1.7.0):
 
 ```bat
 build\build.bat

@@ -6,6 +6,7 @@
 # Modifications: 2026-12-22 - standalone Python/Qt rewrite; see NOTICE and README.md.
 #                2026-12-23 - fullscreen auto-hide, livelier party burst, mini-anchor fix.
 #                2026-12-23 - click poke styles, rainbow cat, per-kind random poses.
+#                2026-12-24 - rainbow cat eyes kept, crush-on-drop, anchor prop, stack lean.
 """Pixel Desktop Pet - standalone desktop version of the DSH Pixel Companion mascots.
 
 Renders the Clawd / cat / dragon / whale mascots and the three mini crabs
@@ -14,6 +15,10 @@ pet-vs-pet collisions (bump, recoil, multi-layer stacking, throwing, dragging).
 Pets can be stacked in layers: the mass above squashes the pets below, dropped
 pets land on top of any stack, and slamming a pet with a fast drag knocks it
 and its riders away and leaves it dizzy for a moment.
+A pet falling from high up (or dragged down fast enough) crushes the pet below
+it flat; left-clicks cycle through the plugin's five-step poke routine; riders
+lean with their base's acceleration; and a draggable habitat prop ("anchor")
+can confine roaming to a region of the screen.
 
 While a borderless fullscreen window (game, video player, ...) is in the
 foreground the whole overlay hides itself; this can be turned off from the
@@ -39,8 +44,8 @@ import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
-from PySide6.QtGui import (QAction, QBrush, QColor, QCursor, QIcon,
-                           QLinearGradient, QPainter, QPixmap, QRegion)
+from PySide6.QtGui import (QAction, QBrush, QColor, QCursor, QIcon, QImage,
+                           QLinearGradient, QPainter, QPixmap, QRegion, qRgba)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QMenu, QSystemTrayIcon,
                                QVBoxLayout, QWidget, QWidgetAction)
 
@@ -198,6 +203,19 @@ CHROMA_HEX = ["#4285F4", "#9B72CB", "#EA4335", "#FBBC04", "#5CC6FC"]
 HOP_CHANCE = 0.15
 # chance that a show is a casual leap onto a neighbouring pet
 LEAP_CHANCE = 0.16
+# activity anchor (mirrors the plugin's habitat prop beside the chat box):
+# pets keep their centre inside anchor_x +/- ANCHOR_HALF_WIDTH
+ANCHOR_HALF_WIDTH = 360.0
+ANCHOR_W = 24
+ANCHOR_H = 30
+# heavy landing / fast drag "crush" thresholds
+CRUSH_DROP_HEIGHT = 450.0
+CRUSH_IMPACT_SPEED = math.sqrt(2.0 * GRAVITY * CRUSH_DROP_HEIGHT)
+DRAG_CRUSH_SPEED = 950.0
+# plugin triggerPoke anticipation: 2 ticks (TICK = 100ms) of squash, then jump
+ANTICIPATE_TIME = 0.20
+JUMP_VY_SMALL = -264.0
+JUMP_VY_BIG = -192.0
 PET_LABELS = {
     "clawd": "Clawd（爪爪）", "cat": "小猫", "dragon": "小龙", "whale": "小鲸",
     "cowboy": "牛仔蟹", "shades": "墨镜蟹", "wizard": "巫师蟹",
@@ -246,6 +264,24 @@ def load_hide_fullscreen():
 def save_hide_fullscreen(enabled):
     data = _read_settings()
     data["hide_fullscreen"] = bool(enabled)
+    _write_settings(data)
+
+
+def load_anchor_state():
+    """Activity anchor position (global x) and whether it limits roaming."""
+    data = _read_settings()
+    x = data.get("anchor_x")
+    if not isinstance(x, (int, float)) or isinstance(x, bool):
+        x = None
+    enabled = bool(data.get("anchor_enabled", True))
+    return (float(x) if x is not None else None), enabled
+
+
+def save_anchor_state(x, enabled):
+    data = _read_settings()
+    if x is not None:
+        data["anchor_x"] = float(x)
+    data["anchor_enabled"] = bool(enabled)
     _write_settings(data)
 
 
@@ -349,6 +385,10 @@ class Assets:
             pm = QPixmap(str(ASSETS / f))
             cx, cy = self._content_center(pm)
             self.fx[name] = (pm, cx, cy)
+        self.props = {
+            name: QPixmap(str(ASSETS / f))
+            for name, f in META.get("props", {}).items()
+        }
         self.box = {}
         for kind in ALL_KINDS:
             if kind in self.main:
@@ -440,6 +480,14 @@ class Pet:
         self.poke_count = 0
         self.poke_at = -10.0
         self.rainbow_until = 0.0
+        self.crush = 0.0
+        self.crush_cd = -10.0
+        self.bal_rot = 0.0
+        self.rot_deg = 0.0
+        self.mirror_pose = False
+        self.jump_at = 0.0
+        self.jump_vy = 0.0
+        self.jump_pose = "spinHop"
 
     # geometry
     @property
@@ -452,7 +500,9 @@ class Pet:
 
     @property
     def squash_scale(self):
-        return 1.0 - 0.45 * max(0.0, min(1.0, self.squash))
+        sq = 1.0 - 0.45 * max(0.0, min(1.0, self.squash))
+        cr = 0.35 * max(0.0, min(1.0, self.crush))
+        return max(0.22, sq - cr)
 
     @property
     def top(self):
@@ -474,13 +524,17 @@ class Pet:
 class World:
     """All physics and behaviour, independent from the Qt window."""
 
-    def __init__(self, assets: Assets, screens, now, enabled=None):
+    def __init__(self, assets: Assets, screens, now, enabled=None,
+                 anchor_enabled=False, anchor_x=None):
         self.assets = assets
         self.screens = list(screens)  # list[QRect] in global coords
         self.now = now
         self.pets: list[Pet] = []
         self.fx: list[dict] = []
-        self.stats = {"bumps": 0, "stacks": 0, "fx": 0, "knocks": 0, "shows": 0}
+        self.stats = {"bumps": 0, "stacks": 0, "fx": 0, "knocks": 0,
+                      "shows": 0, "crushes": 0}
+        self.anchor_enabled = bool(anchor_enabled)
+        self.anchor_x = None if anchor_x is None else float(anchor_x)
         if enabled is None:
             self.enabled = list(ALL_KINDS)
         else:
@@ -500,7 +554,31 @@ class World:
             p.state = "idle"
             p.state_until = now + random.uniform(0.3, 1.8)
             p.next_act = now + random.uniform(1.5, 5.0)
+            lo, hi = self.bounds_for(p, x)
+            p.x = max(lo, min(hi, p.x))
             self.pets.append(p)
+
+    # ---- anchor / activity bounds ----
+    def set_anchor(self, enabled, x=None):
+        self.anchor_enabled = bool(enabled)
+        if x is not None:
+            self.anchor_x = float(x)
+
+    def bounds_for(self, p, x=None):
+        """Horizontal centre bounds for p (activity anchor or whole screen)."""
+        if x is None:
+            x = p.x
+        if self.anchor_enabled and self.anchor_x is not None:
+            s = self.screen_at(self.anchor_x)
+            lo = max(s.x() + 4.0, self.anchor_x - ANCHOR_HALF_WIDTH)
+            hi = min(s.x() + s.width() - 4.0, self.anchor_x + ANCHOR_HALF_WIDTH)
+            if hi - lo < p.w * 2.0 + 8.0:
+                mid = (lo + hi) * 0.5
+                lo = mid - p.w - 4.0
+                hi = mid + p.w + 4.0
+            return lo + p.w, hi - p.w
+        s = self.screen_at(x)
+        return s.x() + p.w + 2.0, s.x() + s.width() - p.w - 2.0
 
     # ---- screens ----
     def screen_at(self, x):
@@ -587,6 +665,8 @@ class World:
                 p = Pet(kind, x, floor_y, self.assets)
                 p.state = "idle"
                 p.state_until = now + random.uniform(0.3, 1.8)
+                lo, hi = self.bounds_for(p, x)
+                p.x = max(lo, min(hi, p.x))
                 self.pets.append(p)
 
     # ---- effects ----
@@ -627,6 +707,8 @@ class World:
                 p.vx = base.vx * 0.9 + (random.uniform(-40, 40) if toss else 0)
                 p.vy = -160.0 if toss else 0.0
                 p.state = "idle"
+                p.bal_rot = 0.0
+                p.rot_deg = 0.0
                 p.state_until = self.now + random.uniform(0.3, 1.0)
                 if toss:
                     self.spawn_fx("spark", p.x, p.top, random.uniform(-30, 30), -60, 0.6)
@@ -635,6 +717,8 @@ class World:
         """A perched pet gets bored and jumps down to one side."""
         p.stacked_on = None
         p.prev_y = p.y
+        p.bal_rot = 0.0
+        p.rot_deg = 0.0
         p.stack_block_until = now + 0.45
         side = random.choice((-1.0, 1.0))
         p.vx = side * random.uniform(200.0, 320.0)
@@ -665,6 +749,9 @@ class World:
         # landing impact squashes both the landing pet and the one below
         base.squash = min(0.95, base.squash + min(0.5, impact * 0.0008))
         base.squash_v = 0.0
+        # a heavy fall from height flat-out crushes the pet underneath
+        if impact >= CRUSH_IMPACT_SPEED:
+            self.crush(base, impact)
         if base.state in ("idle", "jump"):
             base.state = "happy"
             base.state_until = self.now + 0.45
@@ -722,6 +809,9 @@ class World:
             q.state_until = now + 3.0
             q.then_state = None
             q.knock_cd = now + 0.4
+            q.bal_rot = 0.0
+            q.rot_deg = 0.0
+            q.jump_at = 0.0
         # the struck pet itself slides / tumbles sideways
         slop = max(0.0, power - 260.0) / 260.0
         o.vx = direction * (180.0 + 240.0 * slop) * random.uniform(0.9, 1.1)
@@ -730,6 +820,9 @@ class World:
         o.state_until = now + random.uniform(1.1, 1.9)
         o.then_state = None
         o.knock_cd = now + 0.45
+        o.bal_rot = 0.0
+        o.rot_deg = 0.0
+        o.jump_at = 0.0
         if o.stacked_on is not None:
             o.stacked_on = None
             o.prev_y = o.y
@@ -741,11 +834,31 @@ class World:
         self.spawn_fx("vein", o.x + direction * 6, o.top - 22, 0, -30, 0.7, 0.9)
         return True
 
+    def crush(self, o, power=0.0, by=None):
+        """Flatten pet o (heavy fall from height or a fast drag slam)."""
+        now = self.now
+        o.crush = 1.0
+        o.crush_cd = now + 0.6
+        o.squash = max(o.squash, 0.9)
+        o.squash_v = min(o.squash_v, 0.0)
+        o.vx *= 0.25
+        o.jump_at = 0.0
+        o.rot_deg = 0.0
+        if o.stacked_on is None:
+            o.vy = 0.0
+        self.stats["crushes"] += 1
+        self.spawn_fx("bang", o.x, o.top - 10, random.uniform(-14, 14), -55, 0.65, 1.0)
+        self.spawn_fx("spark", o.x, o.top, random.uniform(-60, 60), -35, 0.45, 0.8)
+        self.spawn_fx("sweat", o.x + random.uniform(-8, 8), o.top - 4,
+                      random.uniform(-12, 12), -30, 0.7, 0.65)
+        return True
+
     # ---- AI ----
     def poke(self, p: Pet, now):
-        """Left-click interaction. Tapping a pet repeats a little sequence
-        (mirrors the companion plugin): first tap varies by species, then
-        jiggle -> tilt -> wow (with a hop) -> sulk (and the count resets)."""
+        """Left-click interaction. Tapping a pet repeats the companion
+        plugin's sequence: first tap varies by species (+ jump), then
+        jiggle -> tilt (leaning -9 degrees) -> wow (+ jump) -> sulk
+        (mirrored, and the counter resets)."""
         if p.mini:
             p.state = "happy"
             p.state_until = now + random.uniform(0.5, 0.9)
@@ -761,7 +874,9 @@ class World:
         p.poke_at = now
         p.poke_count += 1
         n = p.poke_count
-        hop = False
+        jump = False
+        rot = 0.0
+        mirror = False
         if n == 1:
             r = random.random()
             if p.kind == "cat" and r < 0.45:
@@ -773,17 +888,20 @@ class World:
             else:
                 pose, dur = "happy", 0.75
             fx = "spark"
-            hop = True
+            jump = True
         elif n == 2:
             pose, dur, fx = "jiggle", 0.95, "note"
         elif n == 3:
             pose, dur, fx = "tilt", 1.1, "q"
+            rot = -9.0
         elif n == 4:
             pose, dur, fx = "wow", 0.95, "bang"
-            hop = True
+            jump = True
         else:
             pose, dur, fx = "sulk", 3.2, "vein"
+            mirror = True
             p.poke_count = 0
+        p.jump_at = 0.0
         p.state = pose
         p.state_until = now + dur
         p.then_state = "idle"
@@ -794,11 +912,26 @@ class World:
         p.action_fx = fx
         p.next_action_fx = now + 0.25
         p.awake_since = now
+        p.rot_deg = rot
+        p.mirror_pose = mirror
+        p.bal_rot = 0.0
         self.spawn_fx(fx, p.x + random.uniform(-6, 6), p.top - 4,
                       random.uniform(-10, 10), -45, 0.8, 0.7)
-        if hop and p.stacked_on is None and p.vy >= -1.0:
-            p.vy = -(260.0 if n == 1 else 240.0)
-            p.vx = random.uniform(-20.0, 20.0)
+        # plugin startBallistic: a pet outside a tower crouches for 200ms,
+        # then jumps (dangle) with vy -264 (tap 1) or -192 (tap 4)
+        in_tower = len(self.chain_members(self.root_of(p))) >= 2
+        s = self.screen_at(p.x)
+        floor_y = s.y() + s.height()
+        if jump and not in_tower and abs(p.vy) < 1.0 and p.y >= floor_y - 0.5:
+            p.state = "squash"
+            p.state_until = now + dur + 0.1
+            p.jump_at = now + ANTICIPATE_TIME
+            p.jump_vy = JUMP_VY_SMALL if n == 1 else JUMP_VY_BIG
+            p.jump_pose = "dangle"
+            p.vx = 0.0
+            p.vy = 0.0
+            p.squash = max(p.squash, 0.35)
+            p.squash_v = min(p.squash_v, 0.0)
 
     def pick_action(self, p, now, others):
         r = random.random()
@@ -824,6 +957,7 @@ class World:
             return
         if r < 0.66:
             p.state = "jump"
+            p.jump_pose = "spinHop"
             p.vy = -random.uniform(260, 380)
             p.vx = random.uniform(-60, 60)
             p.state_until = now + 6.0
@@ -864,6 +998,7 @@ class World:
                 dx = (t.x + t.vx * air) - p.x
                 vx = dx * 1.2 / max(0.05, 1.0 - math.exp(-1.2 * air))
                 p.state = "jump"
+                p.jump_pose = "spinHop"
                 p.vy = -v0
                 p.vx = max(-900.0, min(900.0, vx))
                 p.facing = 1 if dx >= 0 else -1
@@ -876,6 +1011,7 @@ class World:
             r = random.random()
             if r < 0.55:
                 p.state = "jump"
+                p.jump_pose = "spinHop"
                 p.vy = -random.uniform(230, 320)
                 p.vx = random.uniform(-18, 18)
                 p.state_until = now + 6.0
@@ -908,6 +1044,7 @@ class World:
             return True
         if random.random() < HOP_CHANCE:
             p.state = "jump"
+            p.jump_pose = "spinHop"
             p.vy = -random.uniform(240, 340)
             p.vx = random.uniform(-20, 20)
             p.state_until = now + 6.0
@@ -976,6 +1113,8 @@ class World:
             elif p.squash >= 1.0:
                 p.squash = 1.0
                 p.squash_v = min(0.0, p.squash_v)
+            if p.crush > 0.0:
+                p.crush = max(0.0, p.crush - 0.9 * dt)
             if p.load >= 0.5 and now >= p.next_strain_fx and p.stacked_on is None:
                 p.next_strain_fx = now + random.uniform(0.9, 2.4)
                 self.spawn_fx("sweat", p.x + random.uniform(-8, 8), p.top - 2,
@@ -996,14 +1135,35 @@ class World:
 
         # --- state machine / AI ---
         for p in pets:
+            if p.state != "sulk":
+                p.mirror_pose = False
+            if p.state != "tilt":
+                p.rot_deg = 0.0
             if p.dragging:
+                p.jump_at = 0.0
+                p.bal_rot = 0.0
+                p.rot_deg = 0.0
                 continue
+            if p.jump_at > 0.0 and now >= p.jump_at:
+                # poke anticipation finished -> launch (plugin launchEntity)
+                p.jump_at = 0.0
+                p.vy = p.jump_vy
+                p.vx = 0.0
+                p.state = "jump"
+                p.state_until = now + 3.0
+                p.then_state = "idle"
+                p.then_dur = 0.5
+                p.action = "jump"
+                p.action_fx = ""
             if p.stacked_on is not None:
                 # perched pets keep still, then hop off by themselves
                 if p.stack_until <= 0.0:
                     p.stack_until = now + random.uniform(4.0, 8.0)
                 elif now >= p.stack_until:
                     self.hop_off(p, now)
+                continue
+            if p.crush > 0.45:
+                p.squash_v = min(p.squash_v, 0.0)
                 continue
             if now >= p.state_until:
                 if p.then_state:
@@ -1059,9 +1219,7 @@ class World:
             p.vy += GRAVITY * dt
             p.x += p.vx * dt
             p.y += p.vy * dt
-            s = self.screen_at(p.x)
-            left_bound = s.x() + p.w + 2
-            right_bound = s.x() + s.width() - p.w - 2
+            left_bound, right_bound = self.bounds_for(p, p.x)
             if p.x < left_bound:
                 p.x = left_bound
                 p.vx = abs(p.vx) * 0.5
@@ -1116,8 +1274,12 @@ class World:
                     p.vy = 0.0
                     if p.y <= floor_y:
                         if p.state == "jump":
-                            p.state = "squash"
-                            p.state_until = now + 0.16
+                            if p.jump_pose == "dangle":
+                                p.state = "flat"
+                                p.state_until = now + 0.14
+                            else:
+                                p.state = "squash"
+                                p.state_until = now + 0.16
                             p.then_state = "idle"
                             p.then_dur = random.uniform(0.5, 1.4)
                         elif p.state == "dangle":  # landed after being thrown / knocked
@@ -1194,6 +1356,22 @@ class World:
         for d in pets:
             if not d.dragging:
                 continue
+            # a hard downward descent (thrown from above) crushes the pet below
+            if d.vy >= DRAG_CRUSH_SPEED:
+                for o in pets:
+                    if o is d or o.dragging:
+                        continue
+                    if self.stacked_above(o, d) or now < o.crush_cd:
+                        continue
+                    if d.prev_y > o.top + 4.0 or d.y < o.top - 2.0:
+                        continue
+                    if min(d.right, o.right) - max(d.left, o.left) <= 0.0:
+                        continue
+                    if self.crush(o, d.vy, d):
+                        d.vy *= 0.35
+                        d.vx *= 0.55
+                        d.drag_prev_vx = d.vx
+                        d.drag_acc = 0.0
             # a fresh grab (or a tiny nudge while selecting a pet) must not
             # count as a slam: the pet has to be dragged a real distance first
             if now - d.drag_start_t < 0.14 or d.drag_travel < 42.0:
@@ -1246,6 +1424,21 @@ class World:
             p.vx = base.vx
             p.vy = 0.0
 
+        # --- acceleration lean for pets riding a moving base (plugin updateBalance) ---
+        for p in pets:
+            if p.dragging or p.stacked_on is None:
+                p.bal_rot = 0.0
+                continue
+            base = p.stacked_on
+            dx = base.x - base.prev_x
+            target = max(-8.0, min(8.0, -dx * 4.0))
+            if abs(target) >= abs(p.bal_rot):
+                p.bal_rot = target
+            else:
+                p.bal_rot = p.bal_rot * 0.55 + target * 0.45
+            if abs(p.bal_rot) < 0.4:
+                p.bal_rot = 0.0
+
         # --- effects ---
         for e in self.fx:
             e["age"] += dt
@@ -1266,9 +1459,14 @@ class World:
             pose = "dangle"
         elif p.state == "dizzy":
             pose = "flat"
-        elif p.state in ("happy", "pet") or p.state == "squash":
+        elif p.state == "jump" and p.jump_pose == "dangle":
+            pose = "dangle"
+        elif p.state in ("happy", "pet", "squash", "flat"):
             # use frames
             pass
+        elif (p.stacked_on is not None and abs(p.bal_rot) > 1.5
+              and "balance" in self.assets.main[p.kind]):
+            pose = "balance"
         elif (p.vy < -40 and p.stacked_on is None and p.state != "sleep"
               and p.state not in SHOW_POSES):
             pose = "spinHop"
@@ -1310,7 +1508,15 @@ class Stage(QWidget):
         self.origin = self.virtual.topLeft()
         now = time.monotonic()
         self.enabled_kinds = load_enabled_kinds()
-        self.world = World(self.assets, screens, now, enabled=self.enabled_kinds)
+        ax, anchor_enabled = load_anchor_state()
+        if ax is None:
+            ax = screens[0].x() + screens[0].width() / 2.0
+        self.anchor_x = self._clamp_anchor(float(ax))
+        self.anchor_enabled = anchor_enabled
+        self._drag_anchor = False
+        self._anchor_dx = 0.0
+        self.world = World(self.assets, screens, now, enabled=self.enabled_kinds,
+                           anchor_enabled=self.anchor_enabled, anchor_x=self.anchor_x)
         self.drag_pet: Pet | None = None
         self.press_pet: Pet | None = None
         self.press_pos = None
@@ -1462,6 +1668,55 @@ class Stage(QWidget):
         act.toggled.connect(self.set_hide_fullscreen)
         return act
 
+    # ---- activity anchor ----
+    def _clamp_anchor(self, x):
+        s = self.world.screen_at(x) if hasattr(self, "world") else None
+        if s is None:
+            s = self.screens[0]
+        lo = s.x() + ANCHOR_W / 2.0
+        hi = s.x() + s.width() - ANCHOR_W / 2.0
+        if hi < lo:
+            return s.x() + s.width() / 2.0
+        return max(lo, min(hi, x))
+
+    def _anchor_floor_y(self):
+        s = self.world.screen_at(self.anchor_x)
+        return s.y() + s.height()
+
+    def _anchor_pixmap(self):
+        hour = time.localtime().tm_hour
+        key = "lamp" if (hour >= 23 or hour < 5) else "cactus"
+        return self.assets.props.get(key)
+
+    def anchor_hit(self, gx, gy):
+        if not self.anchor_enabled:
+            return False
+        floor_y = self._anchor_floor_y()
+        return (self.anchor_x - ANCHOR_W / 2.0 - 2 <= gx <= self.anchor_x + ANCHOR_W / 2.0 + 2
+                and floor_y - ANCHOR_H - 2 <= gy <= floor_y + 2)
+
+    def set_anchor_enabled(self, enabled):
+        self.anchor_enabled = bool(enabled)
+        self.world.set_anchor(self.anchor_enabled, self.anchor_x)
+        save_anchor_state(self.anchor_x, self.anchor_enabled)
+        self._last_sig = None
+
+    def reset_anchor(self):
+        s = self.world.screen_at(self.anchor_x)
+        self.anchor_x = s.x() + s.width() / 2.0
+        self.world.set_anchor(self.anchor_enabled, self.anchor_x)
+        save_anchor_state(self.anchor_x, self.anchor_enabled)
+        self._last_sig = None
+
+    def build_anchor_menu(self, menu):
+        act = menu.addAction("锚点限制活动范围")
+        act.setCheckable(True)
+        act.setChecked(self.anchor_enabled)
+        act.toggled.connect(self.set_anchor_enabled)
+        reset = menu.addAction("重置锚点位置（拖拽锚点可移动）")
+        reset.triggered.connect(self.reset_anchor)
+        return act
+
     def tick(self):
         try:
             now = time.monotonic()
@@ -1478,10 +1733,13 @@ class Stage(QWidget):
                 gx, gy = gp.x(), gp.y()
                 over = self.drag_pet is not None or self.press_pet is not None
                 if not over:
-                    for p in self.world.pets:
-                        if p.hit(gx, gy):
-                            over = True
-                            break
+                    if self.anchor_hit(gx, gy):
+                        over = True
+                    else:
+                        for p in self.world.pets:
+                            if p.hit(gx, gy):
+                                over = True
+                                break
                 self.set_click_through(not over)
             self._update_dirty_region(now)
         except Exception:
@@ -1502,6 +1760,10 @@ class Stage(QWidget):
             half = int(42 * s) + 8
             rects.append(QRect(int(e["x"] - ox) - half, int(e["y"] - oy) - half,
                                half * 2, half * 2))
+        ax = self.anchor_x - ox
+        ay = self._anchor_floor_y() - oy
+        rects.append(QRect(int(ax - ANCHOR_W) - 8, int(ay - ANCHOR_H) - 8,
+                           ANCHOR_W * 2 + 16, ANCHOR_H + 16))
         return rects
 
     def _signature(self, now):
@@ -1511,7 +1773,10 @@ class Stage(QWidget):
             rainbow = p.kind == "cat" and now < p.rainbow_until
             sig.append((p.kind, round(p.x, 2), round(p.y, 2), p.facing if p.facing < 0 else 1,
                         pm.cacheKey(), p.dragging, round(p.squash, 3),
-                        rainbow, round(now * 12) % 12 if rainbow else 0))
+                        rainbow, int(now * 5) % 10 if rainbow else 0,
+                        round(p.bal_rot, 2), round(p.rot_deg, 1), p.mirror_pose,
+                        round(p.crush, 3)))
+        sig.append(("anchor", round(self.anchor_x, 2), self.anchor_enabled))
         for e in self.world.fx:
             sig.append((e["name"], round(e["x"], 1), round(e["y"], 1), round(e["age"], 2),
                         e["life"], e["scale"], e.get("color")))
@@ -1547,26 +1812,113 @@ class Stage(QWidget):
                       int(a[1] + (b[1] - a[1]) * frac),
                       int(a[2] + (b[2] - a[2]) * frac))
 
-    def _rainbow_pixmap(self, pm, now):
-        """Rainbow-coat tint for the cat: cycles the plugin's CHROMA colors
-        diagonally across the sprite while keeping its pixel silhouette."""
-        w, h = pm.width(), pm.height()
-        out = QPixmap(pm.size())
-        out.fill(Qt.transparent)
-        gp = QPainter(out)
-        gp.setRenderHint(QPainter.SmoothPixmapTransform, False)
-        gp.drawPixmap(0, 0, pm)
-        phase = (now / 3.6) % 1.0
-        grad = QLinearGradient(0, 0, w, h)
-        steps = 32
-        for i in range(steps + 1):
-            t = i / steps
-            grad.setColorAt(t, self._chroma_color(t * 2.6 - phase))
-        gp.setCompositionMode(QPainter.CompositionMode_SourceAtop)
-        gp.fillRect(0, 0, w, h, QBrush(grad))
-        gp.end()
-        return out
+    @staticmethod
+    def _chroma_rgb(gx, gy, phase, shadow=False):
+        """Plugin evalChromaColorAt: smooth cycle over CHROMA_RGB along a diagonal."""
+        raw = ((gx + gy) * 0.068 - phase) % 1.0
+        u = raw * len(CHROMA_RGB)
+        i0 = int(u) % len(CHROMA_RGB)
+        i1 = (i0 + 1) % len(CHROMA_RGB)
+        t = u - math.floor(u)
+        sm = t * t * (3.0 - 2.0 * t)
+        c0, c1 = CHROMA_RGB[i0], CHROMA_RGB[i1]
+        r = c0[0] + (c1[0] - c0[0]) * sm
+        g = c0[1] + (c1[1] - c0[1]) * sm
+        b = c0[2] + (c1[2] - c0[2]) * sm
+        if shadow:
+            r = r * 0.68 + 18.0 * 0.14
+            g = g * 0.68 + 22.0 * 0.14
+            b = b * 0.72 + 40.0 * 0.14
+        return (max(0, min(255, int(round(r)))),
+                max(0, min(255, int(round(g)))),
+                max(0, min(255, int(round(b)))))
 
+    def _rainbow_pixmap(self, pm, now):
+        """Rainbow-coat tint for the cat, matching the companion plugin:
+        only the body palette entries '#' (base) and 's' (shadow) cycle
+        through CHROMA_RGB along the sprite's pixel grid; eyes, outlines,
+        highlights etc. keep their original colours."""
+        w, h = pm.width(), pm.height()
+        img = pm.toImage().convertToFormat(QImage.Format_ARGB32)
+        out = QImage(w, h, QImage.Format_ARGB32)
+        out.fill(qRgba(0, 0, 0, 0))
+        phase = (now / 3.6) % 1.0
+        body = 0xFF947FD6
+        shadow = 0xFF735EB5
+        for y in range(h):
+            gy = (y // 3) - 17
+            for x in range(w):
+                px = img.pixel(x, y)
+                if px == body:
+                    r, g, b = self._chroma_rgb((x // 3) - 8, gy, phase, False)
+                    out.setPixel(x, y, qRgba(r, g, b, 255))
+                elif px == shadow:
+                    r, g, b = self._chroma_rgb((x // 3) - 8, gy, phase, True)
+                    out.setPixel(x, y, qRgba(r, g, b, 255))
+                else:
+                    out.setPixel(x, y, px)
+        return QPixmap.fromImage(out)
+
+    def _ear_spark_phase(self, now):
+        return int(now * 5) % 10
+
+    def paintEvent(self, ev):
+        painter = QPainter(self)
+        if self._fs_hidden:
+            painter.setCompositionMode(QPainter.CompositionMode_Source)
+            painter.fillRect(self.rect(), Qt.transparent)
+            painter.end()
+            return
+        painter.setRenderHint(QPainter.Antialiasing, False)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
+        ox, oy = self.origin.x(), self.origin.y()
+        now = time.monotonic()
+        # activity anchor prop (24x30, bottom-aligned to the pet floor line)
+        if self.anchor_enabled:
+            prop = self._anchor_pixmap()
+            if prop is not None and not prop.isNull():
+                painter.setOpacity(1.0)
+                painter.drawPixmap(QPointF(self.anchor_x - ox - ANCHOR_W / 2.0,
+                                           self._anchor_floor_y() - oy - ANCHOR_H),
+                                   prop)
+        pets = sorted(self.world.pets, key=lambda p: (p.dragging, -p.y))
+        for p in pets:
+            pm = self.world.frame_for(p, now)
+            rainbow = p.kind == "cat" and now < p.rainbow_until
+            if rainbow:
+                pm = self._rainbow_pixmap(pm, now)
+            anchor = META["anchor"]["mini"] if p.mini else META["anchor"]["main"]
+            painter.save()
+            painter.translate(p.x - ox, p.y - oy)
+            rot = p.bal_rot + p.rot_deg
+            if abs(rot) > 0.05:
+                painter.rotate(rot)
+            if p.facing < 0 and (p.dragging or p.state in ("walk", "dangle")
+                                 or (p.state == "jump" and p.jump_pose == "dangle")):
+                painter.scale(-1, 1)
+            sq = p.squash_scale
+            if sq < 0.999:
+                pivot_y = pm.height() - anchor["y"]
+                painter.translate(0, pivot_y)
+                painter.scale(1.0 + 0.35 * (1.0 - sq), sq)
+                painter.translate(0, -pivot_y)
+            painter.drawPixmap(QPointF(-anchor["x"], -anchor["y"]), pm)
+            if rainbow and not p.mini:
+                # white ear spark: phase<3 -> left ear, 5..7 -> right ear;
+                # phase 1 / 6 adds a little cross
+                ph = self._ear_spark_phase(now)
+                if ph < 3 or (5 <= ph < 8):
+                    left = ph < 3
+                    sx = (30 if left else 63) - anchor["x"]
+                    sy = 42 - anchor["y"]
+                    painter.setOpacity(1.0)
+                    painter.fillRect(QRectF(sx, sy, 3, 3), QColor("#FFFFFF"))
+                    if ph in (1, 6):
+                        painter.fillRect(QRectF(sx - 3, sy, 3, 3), QColor("#FFFFFF"))
+                        painter.fillRect(QRectF(sx + 3, sy, 3, 3), QColor("#FFFFFF"))
+                        painter.fillRect(QRectF(sx, sy - 3, 3, 3), QColor("#FFFFFF"))
+                        painter.fillRect(QRectF(sx, sy + 3, 3, 3), QColor("#FFFFFF"))
+            painter.restore()
     def paintEvent(self, ev):
         painter = QPainter(self)
         if self._fs_hidden:
@@ -1637,8 +1989,16 @@ class Stage(QWidget):
 
     def mousePressEvent(self, ev):
         g = ev.globalPosition().toPoint()
+        if ev.button() == Qt.LeftButton and self.anchor_hit(g.x(), g.y()):
+            self._drag_anchor = True
+            self._anchor_dx = self.anchor_x - g.x()
+            self.set_click_through(False)
+            ev.accept()
+            return
         p = self.pet_at(g.x(), g.y())
         if p is None:
+            if ev.button() == Qt.RightButton:
+                self.open_menu(g)
             return
         if ev.button() == Qt.LeftButton:
             # remember the candidate only: a plain click is a tap (petting),
@@ -1664,6 +2024,11 @@ class Stage(QWidget):
         p.state = "dangle"
         p.vx = 0.0
         p.vy = 0.0
+        p.jump_at = 0.0
+        p.jump_pose = "spinHop"
+        p.bal_rot = 0.0
+        p.rot_deg = 0.0
+        p.mirror_pose = False
         p.drag_acc = 0.0
         p.drag_prev_vx = 0.0
         p.drag_prev_x = p.x
@@ -1678,6 +2043,12 @@ class Stage(QWidget):
 
     def mouseMoveEvent(self, ev):
         g = ev.globalPosition().toPoint()
+        if self._drag_anchor:
+            self.anchor_x = self._clamp_anchor(g.x() + self._anchor_dx)
+            self.world.set_anchor(self.anchor_enabled, self.anchor_x)
+            self._update_dirty_region(time.monotonic())
+            ev.accept()
+            return
         if self.drag_pet is None:
             p = self.press_pet
             if p is None or p not in self.world.pets:
@@ -1699,6 +2070,8 @@ class Stage(QWidget):
         self._drag_last_t = now
         nx = g.x() + self.drag_dx
         ny = g.y() + self.drag_dy
+        lo, hi = self.world.bounds_for(p, nx)
+        nx = max(lo, min(hi, nx))
         # keep on the screen vertically: cannot go below floor
         s = self.world.screen_at(nx)
         floor_y = s.y() + s.height()
@@ -1712,6 +2085,11 @@ class Stage(QWidget):
         ev.accept()
 
     def mouseReleaseEvent(self, ev):
+        if self._drag_anchor:
+            self._drag_anchor = False
+            save_anchor_state(self.anchor_x, self.anchor_enabled)
+            ev.accept()
+            return
         p = self.drag_pet
         if p is None:
             q = self.press_pet
@@ -1730,8 +2108,8 @@ class Stage(QWidget):
         p.state_until = time.monotonic() + 5.0
         p.then_state = None
         # keep some throw impulse, but not absurd
-        p.vx = max(-900.0, min(900.0, p.vx * 0.45))
-        p.vy = max(-900.0, min(900.0, p.vy * 0.45))
+        p.vx = max(-1500.0, min(1500.0, p.vx * 0.85))
+        p.vy = max(-1500.0, min(1500.0, p.vy * 0.85))
         p.last_drag_move_t = -10.0
         p.stack_block_until = time.monotonic() + 0.1
         ev.accept()
@@ -1778,6 +2156,7 @@ class Stage(QWidget):
         act_wake = menu.addAction("全部唤醒")
         act_party = menu.addAction("来点碰撞！")
         self.build_pet_menu(menu)
+        self.build_anchor_menu(menu)
         self.build_fullscreen_action(menu)
         menu.addSeparator()
         act_quit = menu.addAction("退出")
@@ -1840,6 +2219,7 @@ def make_tray(app: QApplication, stage: Stage):
     menu = QMenu()
     act_party = menu.addAction("来点碰撞！")
     stage.build_pet_menu(menu)
+    stage.build_anchor_menu(menu)
     stage._fs_action = stage.build_fullscreen_action(menu)
     act_quit = menu.addAction("退出")
     act_party.triggered.connect(stage.party)
@@ -2047,7 +2427,9 @@ def selftest():
         w7.step(1 / 60, now)
     assert w7.stats["bumps"] > bumps_before_party, w7.stats
     stage.world = old_world7
-    # left-click poke: repeated taps walk through a sequence of distinct poses
+    # left-click poke: repeated taps follow the companion plugin sequence:
+    # tap 1 species pose (+ anticipated jump), jiggle, tilt (-9 deg), wow
+    # (+ anticipated jump), sulk (mirrored, counter resets)
     w8 = World(world.assets, rects, now)
     q = next(p for p in w8.pets if p.kind == "clawd" and not p.mini)
     w8.pets = [q]
@@ -2057,13 +2439,27 @@ def selftest():
     q.y = 900.0
     q.poke_count = 0
     q.poke_at = -10.0
+    q.dragging = False
     seen = []
     for i in range(5):
-        w8.poke(q, now + i * 0.2)
-        assert q.state in SHOW_POSES or q.state == "happy", q.state
-        assert w8.frame_for(q, now + i * 0.2) is not None
-        seen.append(q.state)
-    assert "jiggle" in seen and "tilt" in seen and "wow" in seen and "sulk" in seen, seen
+        t = now + i * 0.6
+        w8.poke(q, t)
+        assert q.state in SHOW_POSES or q.state in ("happy", "squash", "idle"), q.state
+        assert w8.frame_for(q, t) is not None
+        seen.append(q.action)
+        if i == 0:
+            assert q.state == "squash" and q.jump_at > t, q.snapshot()
+            assert abs(q.vy) < 1.0
+            # after the 200ms anticipation it launches into a dangle jump
+            w8.step(1 / 60, t + 0.02)
+            w8.step(1 / 60, t + ANTICIPATE_TIME + 0.02)
+            assert q.state == "jump" and q.vy < -100, q.snapshot()
+            assert w8.frame_for(q, ANTICIPATE_TIME + t + 0.02) is not None
+        if i == 2:
+            assert q.state == "tilt" and abs(q.rot_deg + 9.0) < 1e-6, q.snapshot()
+        if i == 4:
+            assert q.state == "sulk" and q.mirror_pose, q.snapshot()
+    assert seen == ["happy", "jiggle", "tilt", "wow", "sulk"], seen
     assert q.poke_count == 0, q.poke_count
     # rainbow cat: a random show can turn the purple cat into its rainbow coat
     w9 = World(world.assets, rects, now)
@@ -2083,7 +2479,165 @@ def selftest():
     assert hit and cat.state == "spinHop", (hit, cat.state)
     assert cat.rainbow_until > now and now < cat.rainbow_until
     assert w9.frame_for(cat, now) is not None
-    assert stage._rainbow_pixmap(w9.frame_for(cat, now), now) is not None
+    rb = stage._rainbow_pixmap(w9.frame_for(cat, now), now)
+    assert rb is not None and not rb.isNull()
+    # the rainbow coat must recolour ONLY the body (#947fd6) / shadow (#735eb5)
+    # entries, exactly like the plugin's colorResolver: eyes (#141413) stay!
+    orig = w9.frame_for(cat, now).toImage().convertToFormat(QImage.Format_ARGB32)
+    out = rb.toImage().convertToFormat(QImage.Format_ARGB32)
+    eye_px = body_px = changed = 0
+    eye_ok = True
+    for y in range(orig.height()):
+        for x in range(orig.width()):
+            po = orig.pixel(x, y)
+            pr = out.pixel(x, y)
+            if po == 0xFF141413:
+                eye_px += 1
+                if pr != po:
+                    eye_ok = False
+            elif po == 0xFF947FD6:
+                body_px += 1
+                if pr != po and (pr >> 24) == 0xFF:
+                    changed += 1
+    assert eye_px > 0 and body_px > 0 and eye_ok, (eye_px, body_px, eye_ok)
+    assert changed >= body_px * 0.9, (changed, body_px)
+    # crush: a fall from CRUSH_DROP_HEIGHT+ crushes the pet underneath
+    w10 = World(world.assets, rects, now)
+    ca, cb = w10.pets[0], w10.pets[1]
+    w10.pets = [ca, cb]
+    for p in (ca, cb):
+        p.dragging = False
+        p.stacked_on = None
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.knock_cd = -10.0
+        p.crush = 0.0
+        p.crush_cd = -10.0
+        p.stack_block_until = 0.0
+    cb.x, cb.y = 900.0, 900.0
+    ca.x = 900.0
+    ca.y = cb.y - cb.h - (CRUSH_DROP_HEIGHT + 70.0)
+    ca.vy = 0.0
+    crush_before = w10.stats["crushes"]
+    for i in range(120):
+        t = now + (i + 1) / 60
+        w10.step(1 / 60, t)
+        if ca.stacked_on is cb:
+            break
+    assert ca.stacked_on is cb, (ca.snapshot(), cb.snapshot())
+    assert w10.stats["crushes"] == crush_before + 1, w10.stats
+    assert cb.crush > 0.8 and cb.squash_scale < 0.6, (cb.crush, cb.squash_scale)
+    # a gentle drop from a low height must NOT crush
+    w10b = World(world.assets, rects, now)
+    ga, gb = w10b.pets[0], w10b.pets[1]
+    w10b.pets = [ga, gb]
+    for p in (ga, gb):
+        p.dragging = False
+        p.stacked_on = None
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.crush = 0.0
+        p.stack_block_until = 0.0
+    gb.x, gb.y = 900.0, 900.0
+    ga.x = 900.0
+    ga.y = gb.y - gb.h - 40.0
+    ga.vy = 0.0
+    for i in range(60):
+        w10b.step(1 / 60, now + (i + 1) / 60)
+    assert ga.stacked_on is gb, (ga.snapshot(), gb.snapshot())
+    assert w10b.stats["crushes"] == 0, w10b.stats
+    # fast downward drag slams / crushes the pet below
+    w11 = World(world.assets, rects, now)
+    dd, oo = w11.pets[0], w11.pets[1]
+    w11.pets = [dd, oo]
+    for p in (dd, oo):
+        p.stacked_on = None
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.knock_cd = -10.0
+        p.crush = 0.0
+        p.crush_cd = -10.0
+    oo.x, oo.y = 800.0, 900.0
+    dd.dragging = True
+    dd.state = "dangle"
+    dd.x = 800.0
+    dd.y = oo.top + 2.0
+    dd.prev_y = oo.top - 30.0
+    dd.drag_prev_x = dd.x
+    dd.vy = 1200.0
+    dd.vx = 0.0
+    dd.drag_acc = 0.0
+    dd.drag_travel = 100.0
+    dd.drag_start_t = now - 1.0
+    dd.last_drag_move_t = now
+    crushes_before = w11.stats["crushes"]
+    w11.step(1 / 60, now)
+    assert oo.crush > 0.8 and w11.stats["crushes"] == crushes_before + 1, (
+        oo.crush, w11.stats, oo.snapshot())
+    assert dd.vy < 1200.0 * 0.9, dd.vy
+    # activity anchor: roaming is confined to anchor_x +/- ANCHOR_HALF_WIDTH
+    w12 = World(world.assets, rects, now, anchor_enabled=True, anchor_x=800.0)
+    p12 = w12.pets[0]
+    w12.pets = [p12]
+    p12.stacked_on = None
+    p12.state = "idle"
+    p12.state_until = now + 100.0
+    p12.vx = p12.vy = 0.0
+    p12.y = 900.0
+    p12.x = 100.0
+    lo, hi = w12.bounds_for(p12)
+    assert abs(lo - (800.0 - ANCHOR_HALF_WIDTH + p12.w)) < 1e-6, (lo, hi)
+    assert abs(hi - (800.0 + ANCHOR_HALF_WIDTH - p12.w)) < 1e-6, (lo, hi)
+    w12.step(1 / 60, now)
+    assert lo - 1e-6 <= p12.x <= hi + 1e-6, (p12.x, lo, hi)
+    p12.x = 1400.0
+    p12.vx = -300.0
+    p12.facing = -1
+    p12.state = "walk"
+    p12.state_until = now + 100.0
+    for i in range(30):
+        w12.step(1 / 60, now + (i + 1) / 60)
+        assert lo - 1e-6 <= p12.x <= hi + 1e-6, (p12.x, lo, hi)
+    w12.set_anchor(False, 800.0)
+    lo2, hi2 = w12.bounds_for(p12)
+    assert abs(lo2 - (p12.w + 2.0)) < 1e-6 and abs(hi2 - (1600.0 - p12.w - 2.0)) < 1e-6, (lo2, hi2)
+    # acceleration lean: a rider leans back when its base starts moving right,
+    # then settles once the base speed is constant / stops
+    w13 = World(world.assets, rects, now)
+    base, rider = w13.pets[0], w13.pets[1]
+    w13.pets = [base, rider]
+    for p in (base, rider):
+        p.dragging = False
+        p.stacked_on = None
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.bal_rot = 0.0
+    base.x, base.y = 600.0, 900.0
+    base.facing = 1
+    base.state = "walk"
+    base.state_until = now + 100.0
+    rider.stacked_on = base
+    rider.rel_x = 0.0
+    rider.x, rider.y = base.x, base.top
+    rider.state = "idle"
+    rider.state_until = now + 100.0
+    rider.stack_until = now + 100.0
+    w13.step(1 / 60, now)
+    assert rider.bal_rot < -1.0, rider.bal_rot
+    base.state = "idle"
+    base.vx = 0.0
+    base.state_until = now + 100.0
+    for i in range(30):
+        w13.step(1 / 60, now + (i + 1) / 60)
+    assert abs(rider.bal_rot) < 0.5, rider.bal_rot
     # every kind's random pose pool is backed by loaded sprite frames
     for kind in MAIN_KINDS:
         kind_poses = set(DAILY_POOL[kind]) | set(ROAM_SHARED_POSES) | set(EGG_POSES)

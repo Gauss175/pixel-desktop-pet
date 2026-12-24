@@ -141,14 +141,17 @@ Summary of changes:
   - Assets: sprite frames are pre-rendered from the extracted rig to PNG files
     by build/gen_assets.js, and loaded directly by pet.py. Poses mirror the
     plugin's DAILY_POOL / ROAM_SHARED_POSES / EGGS (including dragonFlame,
-    whaleSpout, chaseDot, yawnStretch, polish, slash poses, ...).
+    whaleSpout, chaseDot, yawnStretch, polish, slash poses, ...). The habitat
+    prop sprites (cactus / lamp / hourglass: prop_habCactus.png, prop_habLamp.png,
+    prop_habHourglass.png) are rendered from the same extracted rig.
   - Application: pet.py implements the transparent click-through overlay,
     tray icon, pet selection menu, 2D physics (gravity, pet-vs-pet collisions,
-    multi-layer stacking with mass-based squash, dragging / throwing, knock-back
-    with dizzy state), fullscreen auto-hide, and idle / random show AI (click
-    poke sequence, per-kind pools, rainbow-cat gradient effect). Launchers and
-    PyInstaller packaging files were added (run.bat, build/build.bat,
-    PixelPet.spec).
+    multi-layer stacking with mass-based squash, acceleration lean, dragging /
+    throwing, knock-back with dizzy state, crush-on-drop, an optional draggable
+    activity anchor), fullscreen auto-hide, and idle / random show AI (click
+    poke sequence, per-kind pools, rainbow-cat gradient effect with the eyes
+    preserved). Launchers and PyInstaller packaging files were added (run.bat,
+    build/build.bat, PixelPet.spec).
   - Attribution: credits to Obsidian Prism (RMvdesi), Pixel Companion
     (CryingCamel) and the upstream MIT-licensed contributors are kept in
     LICENSE, NOTICE, THIRD_PARTY_NOTICES.md and README.md.
