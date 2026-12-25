@@ -15,11 +15,11 @@ VSVersionInfo(
         '040904B0',
         [StringStruct('CompanyName', 'Pixel Desktop Pet'),
          StringStruct('FileDescription', 'Pixel Desktop Pet'),
-         StringStruct('FileVersion', '1.7.1.0'),
+         StringStruct('FileVersion', '1.7.2.0'),
          StringStruct('InternalName', 'PixelPet'),
          StringStruct('OriginalFilename', 'PixelPet.exe'),
          StringStruct('ProductName', 'Pixel Desktop Pet'),
-         StringStruct('ProductVersion', '1.7.1.0')])
+         StringStruct('ProductVersion', '1.7.2.0')])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]

@@ -84,7 +84,7 @@ python pet.py          # 或双击 run.bat（使用 pythonw，无控制台窗口
 
 ### 构建 exe
 
-需要 `pip install PySide6 pyinstaller`（应用版本 1.7.1）：
+需要 `pip install PySide6 pyinstaller`（应用版本 1.7.2）：
 
 ```bat
 build\build.bat
@@ -202,7 +202,7 @@ Sprite frames come from the original Pixel Companion rig (`build/rig-extract.js`
 
 ### Build the exe
 
-Requires `pip install PySide6 pyinstaller` (app version 1.7.1):
+Requires `pip install PySide6 pyinstaller` (app version 1.7.2):
 
 ```bat
 build\build.bat

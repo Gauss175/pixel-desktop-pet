@@ -8,6 +8,7 @@
 #                2026-12-23 - click poke styles, rainbow cat, per-kind random poses.
 #                2026-12-24 - rainbow cat eyes kept, crush-on-drop, anchor prop, stack lean.
 #                2026-12-24 - anchor paint fix, close-range stacking, drag crush sweep, mini-pet frame fix.
+#                2026-12-25 - tower hop-off timer reset when stacking, walk facing mirror fixed.
 """Pixel Desktop Pet - standalone desktop version of the DSH Pixel Companion mascots.
 
 Renders the Clawd / cat / dragon / whale mascots and the three mini crabs
@@ -745,7 +746,10 @@ class World:
         p.vx = 0.0
         p.vy = 0.0
         # riders only stay perched for a few seconds, then hop off on their own
-        p.stack_until = self.now + random.uniform(4.0, 8.0)
+        # every time the tower grows, give the whole tower a fresh timer
+        t0 = self.now + random.uniform(4.0, 8.0)
+        for q in self.chain_members(self.root_of(base)):
+            q.stack_until = t0
         p.state = "idle"
         p.state_until = self.now + random.uniform(1.0, 2.5)
         p.then_state = None
@@ -1787,7 +1791,7 @@ class Stage(QWidget):
         for p in self.world.pets:
             pm = self.world.frame_for(p, now)
             rainbow = p.kind == "cat" and now < p.rainbow_until
-            sig.append((p.kind, round(p.x, 2), round(p.y, 2), p.facing if p.facing < 0 else 1,
+            sig.append((p.kind, round(p.x, 2), round(p.y, 2), p.facing,
                         pm.cacheKey(), p.dragging, round(p.squash, 3),
                         rainbow, int(now * 5) % 10 if rainbow else 0,
                         round(p.bal_rot, 2), round(p.rot_deg, 1), p.mirror_pose,
@@ -1901,7 +1905,7 @@ class Stage(QWidget):
             rot = p.bal_rot + p.rot_deg
             if abs(rot) > 0.05:
                 painter.rotate(rot)
-            if p.facing < 0 and (p.dragging or p.state in ("walk", "dangle")
+            if p.facing > 0 and (p.dragging or p.state in ("walk", "dangle")
                                  or (p.state == "jump" and p.jump_pose == "dangle")):
                 painter.scale(-1, 1)
             sq = p.squash_scale
@@ -2747,6 +2751,24 @@ def selftest():
             if pose in SHOW_POSES:
                 assert pose in world.assets.main[kind], (kind, pose)
                 assert world.assets.main[kind][pose], (kind, pose)
+    # stacking a new pet resets the auto hop-off timer of the whole tower
+    w17 = World(world.assets, rects, now)
+    s_bot, s_mid, s_top = w17.pets[0], w17.pets[1], w17.pets[2]
+    w17.pets = [s_bot, s_mid, s_top]
+    for p in (s_bot, s_mid, s_top):
+        p.dragging = False
+        p.stacked_on = None
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.vx = p.vy = 0.0
+    s_bot.x, s_bot.y = 500.0, 900.0
+    s_mid.stacked_on = s_bot
+    s_mid.x, s_mid.y = 500.0, s_bot.top
+    s_mid.stack_until = now - 1.0
+    w17._stack(s_top, s_mid, 0.0)
+    assert s_mid.stacked_on is s_bot and s_top.stacked_on is s_mid
+    assert s_mid.stack_until > now + 3.5 and s_top.stack_until > now + 3.5, (
+        s_mid.stack_until - now, s_top.stack_until - now)
     msg = f"selftest OK {world.stats} pets: {[p.kind for p in world.pets]}"
     try:
         (DATA_DIR / "selftest.txt").write_text(msg + "\n", encoding="utf-8")
