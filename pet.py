@@ -572,6 +572,9 @@ class World:
             chosen = set(enabled)
             self.enabled = [k for k in ALL_KINDS if k in chosen]
         self.party_until = -10.0  # during "party" every contact is a real bump
+        # per-pair contact decision: once two pets start touching, roll bump vs
+        # pass-by a single time and keep that choice until they separate
+        self.side_choices = {}
         self._spawn(now)
 
     def _spawn(self, now):
@@ -1405,10 +1408,19 @@ class World:
                 walking = wa or wb
                 head_on = wa and wb and va > 5.0 and vb < -5.0
                 cooldown_ok = now - max(a.last_collision, b.last_collision) > 0.9
-                chance = 0.30 if head_on else 0.10
+                chance = 0.25 if head_on else 0.08
                 if now < self.party_until:
                     chance = 1.0
-                if closing > 45 and cooldown_ok and random.random() < chance:
+                key = (id(a), id(b)) if id(a) < id(b) else (id(b), id(a))
+                choice = self.side_choices.get(key)
+                if choice is not None and choice[1] < now - 0.6:
+                    choice = None
+                if choice is None:
+                    real_bump = bool(closing > 45 and cooldown_ok
+                                     and random.random() < chance)
+                    choice = (real_bump, now)
+                self.side_choices[key] = (choice[0], now)
+                if choice[0]:
                     # real bump: separate, exchange momentum, hop + happy state
                     a.x -= sign * ox * (mb / total)
                     b.x += sign * ox * (ma / total)
@@ -1433,6 +1445,11 @@ class World:
                     # resting pets that overlap: ease apart without bumping
                     a.x -= sign * ox * 0.5 * (mb / total)
                     b.x += sign * ox * 0.5 * (ma / total)
+
+        # forget pair decisions once the pets have been apart for a moment
+        if self.side_choices:
+            self.side_choices = {k: v for k, v in self.side_choices.items()
+                                 if v[1] >= now - 0.6}
 
         # --- fast drag: slam one pet into another -> knockback + dizzy ---
         for d in pets:
@@ -2398,6 +2415,7 @@ def selftest():
         a.vx, b.vx = 120, -120
         a.state = b.state = "walk"
         a.last_collision = b.last_collision = -10.0
+        world.side_choices.clear()
         random.random = lambda: 0.0
         for i in range(90):
             now += 1 / 60
