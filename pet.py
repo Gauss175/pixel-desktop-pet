@@ -10,6 +10,7 @@
 #                2026-12-24 - anchor paint fix, close-range stacking, drag crush sweep, mini-pet frame fix.
 #                2026-12-25 - tower hop-off timer reset when stacking, walk facing mirror fixed.
 #                2026-12-27 - middle stacked pet state reset, moving rainbow cat, blinking.
+#                2026-12-27 - pass-by collisions, selectable anchor prop (cactus/lamp/hourglass).
 """Pixel Desktop Pet - standalone desktop version of the DSH Pixel Companion mascots.
 
 Renders the Clawd / cat / dragon / whale mascots and the three mini crabs
@@ -47,7 +48,7 @@ import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, QTimer
-from PySide6.QtGui import (QAction, QBrush, QColor, QCursor, QIcon, QImage,
+from PySide6.QtGui import (QAction, QActionGroup, QBrush, QColor, QCursor, QIcon, QImage,
                            QLinearGradient, QPainter, QPixmap, QRegion, qRgba)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QMenu, QSystemTrayIcon,
                                QVBoxLayout, QWidget, QWidgetAction)
@@ -291,6 +292,20 @@ def save_anchor_state(x, enabled):
     if x is not None:
         data["anchor_x"] = float(x)
     data["anchor_enabled"] = bool(enabled)
+    _write_settings(data)
+
+
+ANCHOR_PROPS = {"auto": "自动", "cactus": "仙人掌", "lamp": "小台灯", "hourglass": "沙漏"}
+
+
+def load_anchor_prop():
+    value = _read_settings().get("anchor_prop", "auto")
+    return value if value in ANCHOR_PROPS else "auto"
+
+
+def save_anchor_prop(prop):
+    data = _read_settings()
+    data["anchor_prop"] = prop if prop in ANCHOR_PROPS else "auto"
     _write_settings(data)
 
 
@@ -556,6 +571,7 @@ class World:
         else:
             chosen = set(enabled)
             self.enabled = [k for k in ALL_KINDS if k in chosen]
+        self.party_until = -10.0  # during "party" every contact is a real bump
         self._spawn(now)
 
     def _spawn(self, now):
@@ -962,9 +978,10 @@ class World:
             p.vx = 0.0
             return
         if r < 0.52 or now < p.rainbow_until:
-            # walk, often toward another pet so collisions actually happen
+            # walk; sometimes toward another pet, but most meetings should be
+            # a pass-by rather than a collision
             target = None
-            if others and random.random() < 0.65:
+            if others and random.random() < 0.30:
                 target = min(others, key=lambda o: abs(o.x - p.x))
             if target is not None and abs(target.x - p.x) > 30:
                 facing = 1 if target.x > p.x else -1
@@ -1361,7 +1378,11 @@ class World:
             if best is not None:
                 self._stack(p, best, max(0.0, p.vy))
 
-        # --- side collisions (a whole stack is moved as one body) ---
+        # --- side contacts (a whole stack is moved as one body) ---
+        # Like the companion plugin, most meetings are a "pass by": walking
+        # pets brush past each other (or past a resting pet) without bumping.
+        # Only an occasional head-on / unlucky contact becomes a real bump;
+        # two resting pets that happen to overlap are eased apart gently.
         roots = [p for p in pets if p.stacked_on is None and not p.dragging]
         for i in range(len(roots)):
             a = roots[i]
@@ -1377,15 +1398,24 @@ class World:
                 mb = self.chain_mass(b)
                 total = ma + mb
                 sign = 1.0 if b.x >= a.x else -1.0
-                a.x -= sign * ox * (mb / total)
-                b.x += sign * ox * (ma / total)
                 va, vb = a.vx * sign, b.vx * sign
                 closing = va - vb
-                if closing > 0:
-                    na = ((ma - mb) * va + 2 * mb * vb) / total * 0.8
-                    nb = ((mb - ma) * vb + 2 * ma * va) / total * 0.8
-                    a.vx, b.vx = na * sign, nb * sign
-                if closing > 45 and now - max(a.last_collision, b.last_collision) > 0.18:
+                wa = a.state == "walk"
+                wb = b.state == "walk"
+                walking = wa or wb
+                head_on = wa and wb and va > 5.0 and vb < -5.0
+                cooldown_ok = now - max(a.last_collision, b.last_collision) > 0.9
+                chance = 0.30 if head_on else 0.10
+                if now < self.party_until:
+                    chance = 1.0
+                if closing > 45 and cooldown_ok and random.random() < chance:
+                    # real bump: separate, exchange momentum, hop + happy state
+                    a.x -= sign * ox * (mb / total)
+                    b.x += sign * ox * (ma / total)
+                    if closing > 0:
+                        na = ((ma - mb) * va + 2 * mb * vb) / total * 0.8
+                        nb = ((mb - ma) * vb + 2 * ma * va) / total * 0.8
+                        a.vx, b.vx = na * sign, nb * sign
                     for p in (a, b):
                         if p.state in ("walk", "idle", "jump"):
                             p.state = "pet" if p.kind in MAIN_KINDS else "happy"
@@ -1394,6 +1424,15 @@ class World:
                             p.then_dur = random.uniform(0.5, 1.4)
                             p.vy = min(p.vy, -random.uniform(70, 120))
                     self.bump(a, b, 0)
+                elif walking:
+                    # pass-by: let them slide through each other untouched,
+                    # with only a whisper of drag so the crossing feels soft.
+                    a.vx *= 0.995
+                    b.vx *= 0.995
+                else:
+                    # resting pets that overlap: ease apart without bumping
+                    a.x -= sign * ox * 0.5 * (mb / total)
+                    b.x += sign * ox * 0.5 * (ma / total)
 
         # --- fast drag: slam one pet into another -> knockback + dizzy ---
         for d in pets:
@@ -1596,6 +1635,7 @@ class Stage(QWidget):
             ax = screens[0].x() + screens[0].width() / 2.0
         self.anchor_x = self._clamp_anchor(float(ax))
         self.anchor_enabled = anchor_enabled
+        self.anchor_prop = load_anchor_prop()
         self._drag_anchor = False
         self._anchor_dx = 0.0
         self.world = World(self.assets, screens, now, enabled=self.enabled_kinds,
@@ -1767,9 +1807,16 @@ class Stage(QWidget):
         return s.y() + s.height()
 
     def _anchor_pixmap(self):
-        hour = time.localtime().tm_hour
-        key = "lamp" if (hour >= 23 or hour < 5) else "cactus"
+        key = self.anchor_prop
+        if key not in self.assets.props:
+            hour = time.localtime().tm_hour
+            key = "lamp" if (hour >= 23 or hour < 5) else "cactus"
         return self.assets.props.get(key)
+
+    def set_anchor_prop(self, prop):
+        self.anchor_prop = prop if prop in ANCHOR_PROPS else "auto"
+        save_anchor_prop(self.anchor_prop)
+        self._last_sig = None
 
     def anchor_hit(self, gx, gy):
         if not self.anchor_enabled:
@@ -1796,6 +1843,16 @@ class Stage(QWidget):
         act.setCheckable(True)
         act.setChecked(self.anchor_enabled)
         act.toggled.connect(self.set_anchor_enabled)
+        sub = menu.addMenu("锚点造型")
+        group = QActionGroup(sub)
+        group.setExclusive(True)
+        for key, label in ANCHOR_PROPS.items():
+            prop_act = QAction(label, sub)
+            prop_act.setCheckable(True)
+            prop_act.setChecked(self.anchor_prop == key)
+            prop_act.triggered.connect(lambda checked, k=key: self.set_anchor_prop(k))
+            group.addAction(prop_act)
+            sub.addAction(prop_act)
         reset = menu.addAction("重置锚点位置（拖拽锚点可移动）")
         reset.triggered.connect(self.reset_anchor)
         return act
@@ -2246,6 +2303,7 @@ class Stage(QWidget):
         pets = [p for p in self.world.pets if not p.dragging]
         if not pets:
             return
+        self.world.party_until = now + 1.6
         s = self.world.screen_at(sum(p.x for p in pets) / len(pets))
         cx = s.x() + s.width() / 2
         floor = s.y() + s.height()
@@ -2309,20 +2367,46 @@ def selftest():
         for p in world.pets:
             assert p.y <= 900 + 0.5 or p.dragging, (p.snapshot(),)
             assert math.isfinite(p.x) and math.isfinite(p.y)
-    # deterministic collision check: aim two pets at each other
+    # deterministic pass-by / bump check: two walkers meeting
     a, b = world.pets[0], world.pets[1]
-    a.stacked_on = b.stacked_on = None
+    world.pets = [a, b]
+    for p in (a, b):
+        p.dragging = False
+        p.stacked_on = None
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
     a.x, b.x = 500, 620
     a.y = b.y = 900
-    a.vx, b.vx = 120, -120
     a.state = b.state = "walk"
     a.facing, b.facing = 1, -1
-    for i in range(120):
-        now += 1 / 60
-        world.step(1 / 60, now)
-        if a.vx < 0 and b.vx > 0:
-            break
-    assert world.stats["bumps"] > collisions_before, world.stats
+    a.vx, b.vx = 120, -120
+    a.last_collision = b.last_collision = -10.0
+    bumps_before_pass = world.stats["bumps"]
+    orig_random = random.random
+    try:
+        random.random = lambda: 0.99  # never bump
+        for i in range(60):
+            now += 1 / 60
+            world.step(1 / 60, now)
+        assert a.x > b.x, "walkers did not pass through each other"
+        assert world.stats["bumps"] == bumps_before_pass, world.stats
+        # forced real bump: same setup, roll favours the collision
+        a.x, b.x = 500, 620
+        a.y = b.y = 900
+        a.stacked_on = b.stacked_on = None
+        a.vx, b.vx = 120, -120
+        a.state = b.state = "walk"
+        a.last_collision = b.last_collision = -10.0
+        random.random = lambda: 0.0
+        for i in range(90):
+            now += 1 / 60
+            world.step(1 / 60, now)
+            if a.vx < 0 and b.vx > 0:
+                break
+        assert world.stats["bumps"] > bumps_before_pass, world.stats
+    finally:
+        random.random = orig_random
     # deterministic drop test: a fast fall from height must land on the pet
     # below (stack) without side-collision bouncing
     a, b = world.pets[0], world.pets[1]
@@ -2901,9 +2985,22 @@ def selftest():
     # blink frames exist for every main kind's idle & walk poses
     for kind in MAIN_KINDS:
         for pose in ("idle", "walk"):
-            for stage in ("half", "closed"):
-                key = f"{pose}_blink_{stage}"
+            for bitname in ("half", "closed"):
+                key = f"{pose}_blink_{bitname}"
                 assert len(world.assets.main[kind].get(key, [])) > 0, (kind, key)
+
+    # anchor prop selection (cactus / lamp / hourglass, persisted)
+    prev_prop = stage.anchor_prop
+    try:
+        for key in ("cactus", "lamp", "hourglass"):
+            stage.set_anchor_prop(key)
+            assert stage._anchor_pixmap() is stage.assets.props[key], key
+        stage.set_anchor_prop("auto")
+        hour = time.localtime().tm_hour
+        auto_key = "lamp" if (hour >= 23 or hour < 5) else "cactus"
+        assert stage._anchor_pixmap() is stage.assets.props.get(auto_key)
+    finally:
+        stage.set_anchor_prop(prev_prop)
 
     msg = f"selftest OK {world.stats} pets: {[p.kind for p in world.pets]}"
     try:

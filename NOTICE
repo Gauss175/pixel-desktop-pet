@@ -136,6 +136,10 @@ Sections 1-4 above are the upstream notices and are retained unchanged.
                       2026-12-27 (middle stacked pet no longer stuck in an
                       interaction pose; rainbow cat keeps moving; idle/walk
                       blinking for main pets and mini crabs; v1.7.3)
+                      2026-12-27 (walking pets pass by each other instead of
+                      always bumping, with occasional real bumps and a forced
+                      bump burst for the party action; selectable anchor prop
+                      cactus / lamp / hourglass; v1.7.4)
   Modifier:           Pixel Desktop Pet contributors
                       (repository owner: https://github.com/Gauss175/pixel-desktop-pet)
   Based on:           Pixel Companion 1.1.0 by CryingCamel
