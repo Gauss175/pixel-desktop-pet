@@ -9,6 +9,7 @@
 #                2026-12-24 - rainbow cat eyes kept, crush-on-drop, anchor prop, stack lean.
 #                2026-12-24 - anchor paint fix, close-range stacking, drag crush sweep, mini-pet frame fix.
 #                2026-12-25 - tower hop-off timer reset when stacking, walk facing mirror fixed.
+#                2026-12-27 - middle stacked pet state reset, moving rainbow cat, blinking.
 """Pixel Desktop Pet - standalone desktop version of the DSH Pixel Companion mascots.
 
 Renders the Clawd / cat / dragon / whale mascots and the three mini crabs
@@ -198,6 +199,12 @@ NIGHT_BOOST_POSES = {"yawn", "yawnStretch", "stretch", "catStretch"}
 # chance for the cat's random rainbow-coat moment (see the plugin)
 RAINBOW_CHANCE = 0.16
 RAINBOW_SECONDS = 1.7
+# blink timings: like the plugin, a blink lasts two 50ms ticks (eyes half then
+# closed); occasionally the cat does a double blink. Idle and walk are the
+# blinkable poses (the plugin's BLINKABLE_CLIPS).
+BLINK_TICK = 0.05
+BLINK_SINGLE = (BLINK_TICK, BLINK_TICK)
+BLINK_DOUBLE = (BLINK_TICK, BLINK_TICK, BLINK_TICK, BLINK_TICK, BLINK_TICK, BLINK_TICK)
 CHROMA_RGB = [(0x42, 0x85, 0xf4), (0x9b, 0x72, 0xcb), (0xea, 0x43, 0x35),
               (0xfb, 0xbc, 0x04), (0x5c, 0xc6, 0xfc)]
 CHROMA_HEX = ["#4285F4", "#9B72CB", "#EA4335", "#FBBC04", "#5CC6FC"]
@@ -484,6 +491,11 @@ class Pet:
         self.poke_count = 0
         self.poke_at = -10.0
         self.rainbow_until = 0.0
+        self.clip_pose = ""
+        self.clip_until = 0.0
+        self.blink_at = -10.0
+        self.blink_double = False
+        self.next_blink = 0.0
         self.crush = 0.0
         self.crush_cd = -10.0
         self.bal_rot = 0.0
@@ -558,6 +570,7 @@ class World:
             p.state = "idle"
             p.state_until = now + random.uniform(0.3, 1.8)
             p.next_act = now + random.uniform(1.5, 5.0)
+            p.next_blink = now + random.uniform(1.2, 5.5)
             lo, hi = self.bounds_for(p, x)
             p.x = max(lo, min(hi, p.x))
             self.pets.append(p)
@@ -759,7 +772,7 @@ class World:
         # a heavy fall from height flat-out crushes the pet underneath
         if impact >= CRUSH_IMPACT_SPEED:
             self.crush(base, impact)
-        if base.state in ("idle", "jump"):
+        if base.stacked_on is None and base.state in ("idle", "jump"):
             base.state = "happy"
             base.state_until = self.now + 0.45
             base.then_state = "idle"
@@ -948,7 +961,7 @@ class World:
             p.state_until = now + random.uniform(5.0, 9.0)
             p.vx = 0.0
             return
-        if r < 0.52:
+        if r < 0.52 or now < p.rainbow_until:
             # walk, often toward another pet so collisions actually happen
             target = None
             if others and random.random() < 0.65:
@@ -1037,12 +1050,12 @@ class World:
         # the cat occasionally turns into its rainbow-coat form for a moment
         if (p.kind == "cat" and now >= p.rainbow_until
                 and random.random() < RAINBOW_CHANCE):
+            # The rainbow coat is a temporary clip overlay like the plugin's
+            # playRainbowMoment / spinHop clip: the cat keeps its normal state
+            # machine (and keeps roaming) instead of freezing in place.
             p.rainbow_until = now + RAINBOW_SECONDS
-            p.state = "spinHop"
-            p.state_until = now + 1.25
-            p.then_state = "idle"
-            p.then_dur = random.uniform(0.4, 1.0)
-            p.vx = 0.0
+            p.clip_pose = "spinHop"
+            p.clip_until = now + 1.25
             p.anim_t = 0.0
             p.action = "spinHop"
             p.action_fx = "spark"
@@ -1142,6 +1155,11 @@ class World:
 
         # --- state machine / AI ---
         for p in pets:
+            # blink timer (visual only: frame_for picks the *_blink_* frames)
+            if now >= p.next_blink and p.state not in ("sleep", "dizzy"):
+                p.next_blink = now + random.uniform(2.5, 6.5)
+                p.blink_double = random.random() < 0.25
+                p.blink_at = now
             if p.state != "sulk":
                 p.mirror_pose = False
             if p.state != "tilt":
@@ -1168,6 +1186,19 @@ class World:
                     p.stack_until = now + random.uniform(4.0, 8.0)
                 elif now >= p.stack_until:
                     self.hop_off(p, now)
+                    continue
+                # a pet in the middle of a stack still has to leave its
+                # transient interaction pose (happy/pet/jiggle/...) when its
+                # timer runs out; otherwise it stays stuck "being petted"
+                # forever while another pet sits on top of it.
+                if p.state not in ("idle", "sleep") and now >= p.state_until:
+                    if p.then_state:
+                        p.state, p.then_state = p.then_state, None
+                        p.state_until = now + (p.then_dur or 0.6)
+                    else:
+                        p.state = "idle"
+                        p.state_until = now + random.uniform(0.5, 1.2)
+                    p.action = ""
                 continue
             if p.crush > 0.45:
                 p.squash_v = min(p.squash_v, 0.0)
@@ -1473,12 +1504,31 @@ class World:
                 p.drag_prev_x = p.x
 
     # ---- animation ----
+    @staticmethod
+    def blink_stage(p, now):
+        """'' or 'half' / 'closed' while a blink is in progress."""
+        if p.blink_at < 0:
+            return ""
+        d = now - p.blink_at
+        pat = BLINK_DOUBLE if p.blink_double else BLINK_SINGLE
+        total = sum(pat)
+        if d < 0.0 or d >= total:
+            return ""
+        acc = 0.0
+        for i, dur in enumerate(pat):
+            acc += dur
+            if d < acc:
+                return "half" if i % 2 == 0 else "closed"
+        return ""
+
     def frame_for(self, p: Pet, now):
         pose = p.state
         if p.dragging:
             pose = "dangle"
         elif p.state == "dizzy":
             pose = "flat"
+        elif p.clip_until > now and p.clip_pose and p.state not in ("sleep", "dizzy"):
+            pose = p.clip_pose
         elif p.state == "jump" and p.jump_pose == "dangle":
             pose = "dangle"
         elif p.state in ("happy", "pet", "squash", "flat"):
@@ -1501,14 +1551,27 @@ class World:
         else:
             pose = "idle"
         if p.mini:
+            variants = self.assets.mini[p.kind]
             if pose == "walk":
-                return self.assets.mini[p.kind]["walkA" if int(now * 8) % 2 else "base"]
-            if pose in ("happy", "pet", "spinHop"):
-                return self.assets.mini[p.kind]["trick"]
-            return self.assets.mini[p.kind]["base"]
+                key = "walkA" if int(now * 8) % 2 else "base"
+            elif pose in ("happy", "pet", "spinHop"):
+                key = "trick"
+            else:
+                key = "base"
+            if key in ("base", "walkA", "walkB"):
+                bit = self.blink_stage(p, now)
+                if bit and (key + "_blink") in variants:
+                    return variants[key + "_blink"]
+            return variants[key]
         frames = self.assets.main[p.kind].get(pose) or self.assets.main[p.kind]["idle"]
         step = POSE_FRAMES.get(pose, 0.12)
         idx = int(p.anim_t / step) % len(frames)
+        bit = self.blink_stage(p, now)
+        if bit and pose in ("idle", "walk"):
+            bframes = self.assets.main[p.kind].get(pose + "_blink_" + bit)
+            if bframes:
+                frames = bframes
+                idx = idx % len(frames)
         return frames[idx]
 
 
@@ -2474,9 +2537,17 @@ def selftest():
         hit = w9.random_action(cat, now)
     finally:
         random.random = old_random
-    assert hit and cat.state == "spinHop", (hit, cat.state)
+    assert hit and cat.clip_pose == "spinHop" and cat.state == "idle", (hit, cat.state, cat.clip_pose)
     assert cat.rainbow_until > now and now < cat.rainbow_until
     assert w9.frame_for(cat, now) is not None
+    # the rainbow moment is a pose overlay: the cat keeps its state machine and
+    # starts walking while the rainbow coat shows (it must not freeze)
+    cat.state_until = now - 1.0
+    cat.awake_since = now
+    w9.step(1 / 60, now + 0.016)
+    assert cat.state == "walk" and abs(cat.vx) > 1.0, (cat.state, cat.vx, cat.clip_pose)
+    overlay_pm = w9.frame_for(cat, now + 0.016)
+    assert any(overlay_pm is f for f in w9.assets.main["cat"]["spinHop"]), "clip overlay not active"
     rb = stage._rainbow_pixmap(w9.frame_for(cat, now), now)
     assert rb is not None and not rb.isNull()
     # the rainbow coat must recolour ONLY the body (#947fd6) / shadow (#735eb5)
@@ -2769,6 +2840,71 @@ def selftest():
     assert s_mid.stacked_on is s_bot and s_top.stacked_on is s_mid
     assert s_mid.stack_until > now + 3.5 and s_top.stack_until > now + 3.5, (
         s_mid.stack_until - now, s_top.stack_until - now)
+    # ---- v1.7.3 regressions ------------------------------------------
+    # a pet in the middle of a stack must leave its interaction pose when the
+    # timer expires (it used to stay "happy"/"pet" while perched forever)
+    w18 = World(world.assets, rects, now)
+    m_bot, m_mid, m_top = w18.pets[0], w18.pets[1], w18.pets[2]
+    w18.pets = [m_bot, m_mid, m_top]
+    for p in (m_bot, m_mid, m_top):
+        p.dragging = False
+        p.stacked_on = None
+        p.state = "idle"
+        p.state_until = now + 100.0
+        p.then_state = None
+        p.vx = p.vy = 0.0
+        p.next_blink = now + 100.0
+    m_bot.x, m_bot.y = 500.0, 900.0
+    m_mid.stacked_on = m_bot
+    m_mid.x, m_mid.y = 500.0, m_bot.top
+    m_mid.state = "happy"
+    m_mid.state_until = now + 0.2
+    m_mid.then_state = "idle"
+    m_mid.then_dur = 0.4
+    m_mid.stack_until = now + 100.0
+    w18._stack(m_top, m_mid, 0.0)
+    for i in range(20):
+        w18.step(1 / 60, now + (i + 1) / 60)
+    assert m_mid.stacked_on is m_bot and m_top.stacked_on is m_mid
+    assert m_mid.state == "idle" and m_mid.then_state is None, (
+        m_mid.state, m_mid.then_state, m_mid.state_until - now)
+    # _stack must not push a middle pet into the happy pose
+    w18._stack(m_top, m_mid, 0.0)
+    assert m_mid.state == "idle", m_mid.state
+
+    # blinks: main pet uses the *_blink_half / *_blink_closed frames while the
+    # blink window is active, then returns to the normal idle frame
+    cat.state = "idle"
+    cat.stacked_on = None
+    cat.clip_until = 0.0
+    cat.rainbow_until = 0.0
+    cat.blink_double = False
+    cat.blink_at = now
+    half_pm = w9.frame_for(cat, now)
+    closed_pm = w9.frame_for(cat, now + BLINK_TICK + 0.01)
+    normal_pm = w9.frame_for(cat, now + 2 * BLINK_TICK + 0.02)
+    idle_frames = w9.assets.main["cat"]["idle"]
+    half_frames = w9.assets.main["cat"]["idle_blink_half"]
+    closed_frames = w9.assets.main["cat"]["idle_blink_closed"]
+    assert any(half_pm is f for f in half_frames), "blink half frame missing"
+    assert any(closed_pm is f for f in closed_frames), "blink closed frame missing"
+    assert any(normal_pm is f for f in idle_frames), "blink did not end"
+    assert not any(half_pm is f for f in idle_frames)
+    # mini pets blink too (eye palette pixels recoloured)
+    mn.state = "idle"
+    mn.blink_double = False
+    mn.blink_at = now
+    mn_pm = w16.frame_for(mn, now)
+    assert mn_pm is w16.assets.mini["shades"]["base_blink"], "mini blink missing"
+    mn.blink_at = -10.0
+    assert w16.frame_for(mn, now) is w16.assets.mini["shades"]["base"]
+    # blink frames exist for every main kind's idle & walk poses
+    for kind in MAIN_KINDS:
+        for pose in ("idle", "walk"):
+            for stage in ("half", "closed"):
+                key = f"{pose}_blink_{stage}"
+                assert len(world.assets.main[kind].get(key, [])) > 0, (kind, key)
+
     msg = f"selftest OK {world.stats} pets: {[p.kind for p in world.pets]}"
     try:
         (DATA_DIR / "selftest.txt").write_text(msg + "\n", encoding="utf-8")

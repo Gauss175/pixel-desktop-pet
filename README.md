@@ -17,10 +17,11 @@
 - 7 种宠物：主宠物 `clawd`、`cat`、`dragon`、`whale`，迷你宠物 `cowboy`、`shades`、`wizard`。
 - 透明、鼠标可穿透的置顶覆盖层（Windows 11 上会去除 1px 的 DWM 边框），只有宠物本体响应鼠标。
 - 2D 小物理世界：重力、按显示器工作区落地的地面、边缘反弹；宠物之间碰撞带质量权重、反冲小跳与表情/特效。
-- **叠放**：宠物落到另一只头上会叠上去并跟随底座移动；堆叠可任意层；上方的重量会把下方宠物压扁（阻尼弹簧 squash）；叠在头上的宠物停几秒（4–8 秒）后会自己跳开。
+- **叠放**：宠物落到另一只头上会叠上去并跟随底座移动；堆叠可任意层；上方的重量会把下方宠物压扁（阻尼弹簧 squash）；叠在头上的宠物停几秒（4–8 秒）后会自己跳开。被压在中间的宠物若正处于互动/表情姿势，计时结束后会恢复待机，不会一直卡在互动状态。
 - **拖拽 / 投掷**：按住拖动可以拎起宠物（悬挂姿势），松手带速度扔出；快速甩动撞到别的宠物会把它撞飞并进入眩晕（扁平、星星环绕），头上的乘客也会被甩落；从高处（约 450px 以上）落下或快速向下拖拽（约 950px/s 以上）砸到别的宠物上，会把下面的宠物砸扁（压到很扁、触发撞击特效并短暂定住），头上的乘客也会被震落。
 - **随机表演**：空闲时宠物会从各自种类的动作池中随机挑选表演，和插件里的聊天宠物一致：Clawd 会打磨（polish）、吃东西、伸懒腰；小猫会理毛、吃鱼、追逐光点（chaseDot）、猫咪伸懒腰与打哈欠伸展（yawnStretch）；小龙会喷火（dragonFlame）；小鲸会喷水柱（whaleSpout）；所有宠物还共享挥手、挥手示意、深夜小酌、写字以及各类斜杠动作（plan/goal/boost/team/browser/compact/schedule/grill/learnBook/learnBulb）和彩蛋动作（onFire、cheerSticks、rickroll、siren）等，并伴随漂浮特效（音符/爱心/星星/青筋等）。深夜（23:00–05:00）打哈欠/伸懒腰类动作出现概率更高。
-- **七彩彩虹猫**：小猫在空闲随机表演时有一定概率（约 16%）触发彩虹事件——身体与阴影变成流动的彩虹渐变色（眼睛等其它像素保持原样），耳尖冒白星，并原地转圈跳跃，持续约 1.7 秒，参考插件的随机表现（属于随机事件，不一定每次都会出现）。
+- **七彩彩虹猫**：小猫在空闲随机表演时有一定概率（约 16%）触发彩虹事件——身体与阴影变成流动的彩虹渐变色（眼睛等其它像素保持原样），耳尖冒白星，并播放转圈跳跃姿势，持续约 1.7 秒；彩虹期间小猫会继续正常活动（优先散步），不会停在原地不动。参考插件的随机表现（属于随机事件，不一定每次都会出现）。
+- **眨眼**：主宠物和小螃蟹在待机/散步时会不时眨眼（眼睛半闭 → 全闭，两帧各约 50ms，偶尔连眨两次），与插件里聊天宠物的眨眼一致。
 - **随机跳到邻居身上**：同一地面上近距离的宠物偶尔（约 16% 的随机动作机会）会跳上另一只的肩膀，落上去时轻轻压扁一下。
 - **加速度倾斜**：叠在底座上的宠物会随底座的加速 / 减速左右倾斜（使用 `balance` 姿势），底座停下后慢慢回正。
 - **活动锚点**：在右键菜单 / 托盘菜单勾选 `锚点限制活动范围` 后，屏幕上出现一个可拖动的栖息地道具（23:00–05:00 是台灯，其余时间是仙人掌），宠物只能在该锚点左右各 360px 的范围内活动，拖拽宠物时也会被夹在范围内；`重置锚点位置` 把它放回当前屏幕中央。开关与位置保存在 `settings.json`（`anchor_enabled`、`anchor_x`，默认开启）。
@@ -84,7 +85,7 @@ python pet.py          # 或双击 run.bat（使用 pythonw，无控制台窗口
 
 ### 构建 exe
 
-需要 `pip install PySide6 pyinstaller`（应用版本 1.7.2）：
+需要 `pip install PySide6 pyinstaller`（应用版本 1.7.3）：
 
 ```bat
 build\build.bat
@@ -133,10 +134,11 @@ node build/gen_assets.js
 - 7 pets: main pets `clawd`, `cat`, `dragon`, `whale`, and mini pets `cowboy`, `shades`, `wizard`.
 - Transparent, click-through always-on-top overlay (removes the 1px Windows 11 DWM border); only the pets themselves receive the mouse.
 - Small 2D physics world: gravity, ground at the bottom of each monitor's work area, screen-edge bounce; pet-vs-pet collisions with mass-weighted impulses, a small recoil hop, reaction poses and contact-point effects.
-- **Stacking**: a pet landing on another pet's head perches there and rides along as the base moves; stacks can be any depth; the weight above visibly squashes the pets below with a damped spring; riders hop off by themselves after 4–8 seconds.
+- **Stacking**: a pet landing on another pet's head perches there and rides along as the base moves; stacks can be any depth; the weight above visibly squashes the pets below with a damped spring; riders hop off by themselves after 4–8 seconds; a pet sandwiched in the middle leaves any interaction pose when its timer runs out.
 - **Drag / throw**: pick a pet up with the left mouse button (dangle pose), throw it on release (velocity is kept); slamming into another pet with a fast/sudden drag knocks it away (power scales with drag speed and acceleration) and leaves it dizzy (flattened, circling stars) for a second or two while its riders are thrown off; a pet dropped from about 450 px or more, or dragged downward at about 950 px/s or faster, **crushes** the pet underneath flat (with impact effects and a brief freeze) and shakes riders loose.
 - **Random shows**: idle pets pick a random performance from their kind's pool, matching the chat pets — Clawd polishes/eats/stretches; the cat grooms, eats fish, chases dots (`chaseDot`), does the kitty stretch and a yawning stretch (`yawnStretch`); the dragon breathes fire (`dragonFlame`); the whale spouts water (`whaleSpout`); all pets share wave, salute, midnight sip, `write`, the slash poses (plan/goal/boost/team/browser/compact/schedule/grill/learnBook/learnBulb) and the egg poses (`onFire`, `cheerSticks`, `rickroll`, `siren`), with floating fx (note, heart, spark, vein, …). Late at night (23:00–05:00) yawn/stretch poses are more likely.
-- **Rainbow cat**: while picking a random show, the cat has a chance (about 16%) to trigger the rainbow event — its coat and shadow turn into a flowing rainbow gradient (eyes and other pixels stay untouched), white stars sparkle on its ears, and it hops in place for about 1.7 s, mirroring the plugin's random moment (a random event, so it does not happen every time).
+- **Rainbow cat**: while picking a random show, the cat has a chance (about 16%) to trigger the rainbow event — its coat and shadow turn into a flowing rainbow gradient (eyes and other pixels stay untouched), white stars sparkle on its ears, and it plays the spin-hop pose for about 1.7 s while its normal behaviour continues (it prefers to keep walking, so it never freezes in place), mirroring the plugin's random moment (a random event, so it does not happen every time).
+- **Blinking**: main pets and the mini crabs blink now and then while idle or walking (eyes half-closed → closed, two ticks of ~50 ms, occasionally a double blink), matching the chat pets in the plugin.
 - **Leap onto a friend**: when another pet stands close on the same floor, a pet occasionally (about 16% of random-action chances) leaps onto its shoulders and lands there with a soft squash.
 - **Acceleration lean**: riders on a base lean with the base's acceleration / deceleration (using the `balance` pose) and settle back once the base stops.
 - **Activity anchor**: tick `锚点限制活动范围` in the right-click / tray menu to show a draggable habitat prop (a lamp from 23:00 to 05:00, otherwise a cactus); pets roam only within ±360 px of the anchor and dragged pets are clamped inside the range; `重置锚点位置` puts it back at the centre of the current screen. The switch and position are stored in `settings.json` (`anchor_enabled`, `anchor_x`; enabled by default).
@@ -202,7 +204,7 @@ Sprite frames come from the original Pixel Companion rig (`build/rig-extract.js`
 
 ### Build the exe
 
-Requires `pip install PySide6 pyinstaller` (app version 1.7.2):
+Requires `pip install PySide6 pyinstaller` (app version 1.7.3):
 
 ```bat
 build\build.bat

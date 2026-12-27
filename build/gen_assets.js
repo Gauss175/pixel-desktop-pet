@@ -169,10 +169,40 @@ for (const kind of MAIN) {
     }
     meta.main[kind][pose] = files;
   }
+  // Blink variants for the plugin's blinkable poses (idle / walk): the rig
+  // swaps only the eyes layer to 'half' or 'blink' (closed), matching the
+  // companion plugin's BLINK_SINGLE / BLINK_DOUBLE sequences.
+  for (const pose of ['idle', 'walk']) {
+    const cfg = POSES[pose];
+    for (const stage of ['half', 'closed']) {
+      const files = [];
+      for (let t = 0; t < cfg.frames; t++) {
+        const cv = makeCanvas(96, 84);
+        rig.mascotArt.drawMainActor(cv.ctx, kind, pose, t, 8, 17, 3, { ...cfg.opts(), blinkStage: stage });
+        const name = `main_${kind}_${pose}_blink_${stage}_${t}`;
+        files.push(name + '.png');
+        save(name, cv);
+      }
+      meta.main[kind][`${pose}_blink_${stage}`] = files;
+    }
+  }
 }
 for (const id of ['cowboy', 'shades', 'wizard']) {
   meta.mini[id] = {};
   const variants = { base: undefined, walkA: 'walkB', trick: 'trick' };
+  // Mini crabs blink like the plugin's miniBlinkFrame: every 'o' palette pixel
+  // (eyes) is recoloured to the 's' palette colour for two ticks.
+  const pal = { ...rig.PALETTES.clawd, ...rig.PALETTES[id] };
+  const eyeC = parseColor(pal.o), blinkC = parseColor(pal.s);
+  const recolorEyes = (cv) => {
+    if (!eyeC || !blinkC) return;
+    const b = cv.buf;
+    for (let i = 0; i < b.length; i += 4) {
+      if (b[i + 3] && Math.abs(b[i] - eyeC[0]) < 2 && Math.abs(b[i + 1] - eyeC[1]) < 2 && Math.abs(b[i + 2] - eyeC[2]) < 2) {
+        b[i] = blinkC[0] | 0; b[i + 1] = blinkC[1] | 0; b[i + 2] = blinkC[2] | 0;
+      }
+    }
+  };
   for (const [key, fk] of Object.entries(variants)) {
     // Mini sprites are 40x22: the bottom 10 rows of the old 40x32 canvas were
     // always empty, and anchoring at y=22 (bottom row) keeps the crab's feet
@@ -182,6 +212,12 @@ for (const id of ['cowboy', 'shades', 'wizard']) {
     const name = `mini_${id}_${key}`;
     save(name, cv);
     meta.mini[id][key] = name + '.png';
+    if (key !== 'trick') {
+      recolorEyes(cv);
+      const bname = `mini_${id}_${key}_blink`;
+      save(bname, cv);
+      meta.mini[id][key + '_blink'] = bname + '.png';
+    }
   }
 }
 for (const name of ['heart', 'spark', 'note', 'bang', 'sweat', 'tilde', 'q', 'vein', 'z1', 'z2']) {

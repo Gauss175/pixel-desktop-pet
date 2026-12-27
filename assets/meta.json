@@ -864,6 +864,46 @@
     "main_clawd_slashLearnBulb_17.png",
     "main_clawd_slashLearnBulb_18.png",
     "main_clawd_slashLearnBulb_19.png"
+   ],
+   "idle_blink_half": [
+    "main_clawd_idle_blink_half_0.png",
+    "main_clawd_idle_blink_half_1.png",
+    "main_clawd_idle_blink_half_2.png",
+    "main_clawd_idle_blink_half_3.png",
+    "main_clawd_idle_blink_half_4.png",
+    "main_clawd_idle_blink_half_5.png",
+    "main_clawd_idle_blink_half_6.png",
+    "main_clawd_idle_blink_half_7.png"
+   ],
+   "idle_blink_closed": [
+    "main_clawd_idle_blink_closed_0.png",
+    "main_clawd_idle_blink_closed_1.png",
+    "main_clawd_idle_blink_closed_2.png",
+    "main_clawd_idle_blink_closed_3.png",
+    "main_clawd_idle_blink_closed_4.png",
+    "main_clawd_idle_blink_closed_5.png",
+    "main_clawd_idle_blink_closed_6.png",
+    "main_clawd_idle_blink_closed_7.png"
+   ],
+   "walk_blink_half": [
+    "main_clawd_walk_blink_half_0.png",
+    "main_clawd_walk_blink_half_1.png",
+    "main_clawd_walk_blink_half_2.png",
+    "main_clawd_walk_blink_half_3.png",
+    "main_clawd_walk_blink_half_4.png",
+    "main_clawd_walk_blink_half_5.png",
+    "main_clawd_walk_blink_half_6.png",
+    "main_clawd_walk_blink_half_7.png"
+   ],
+   "walk_blink_closed": [
+    "main_clawd_walk_blink_closed_0.png",
+    "main_clawd_walk_blink_closed_1.png",
+    "main_clawd_walk_blink_closed_2.png",
+    "main_clawd_walk_blink_closed_3.png",
+    "main_clawd_walk_blink_closed_4.png",
+    "main_clawd_walk_blink_closed_5.png",
+    "main_clawd_walk_blink_closed_6.png",
+    "main_clawd_walk_blink_closed_7.png"
    ]
   },
   "cat": {
@@ -1730,6 +1770,46 @@
     "main_cat_slashLearnBulb_17.png",
     "main_cat_slashLearnBulb_18.png",
     "main_cat_slashLearnBulb_19.png"
+   ],
+   "idle_blink_half": [
+    "main_cat_idle_blink_half_0.png",
+    "main_cat_idle_blink_half_1.png",
+    "main_cat_idle_blink_half_2.png",
+    "main_cat_idle_blink_half_3.png",
+    "main_cat_idle_blink_half_4.png",
+    "main_cat_idle_blink_half_5.png",
+    "main_cat_idle_blink_half_6.png",
+    "main_cat_idle_blink_half_7.png"
+   ],
+   "idle_blink_closed": [
+    "main_cat_idle_blink_closed_0.png",
+    "main_cat_idle_blink_closed_1.png",
+    "main_cat_idle_blink_closed_2.png",
+    "main_cat_idle_blink_closed_3.png",
+    "main_cat_idle_blink_closed_4.png",
+    "main_cat_idle_blink_closed_5.png",
+    "main_cat_idle_blink_closed_6.png",
+    "main_cat_idle_blink_closed_7.png"
+   ],
+   "walk_blink_half": [
+    "main_cat_walk_blink_half_0.png",
+    "main_cat_walk_blink_half_1.png",
+    "main_cat_walk_blink_half_2.png",
+    "main_cat_walk_blink_half_3.png",
+    "main_cat_walk_blink_half_4.png",
+    "main_cat_walk_blink_half_5.png",
+    "main_cat_walk_blink_half_6.png",
+    "main_cat_walk_blink_half_7.png"
+   ],
+   "walk_blink_closed": [
+    "main_cat_walk_blink_closed_0.png",
+    "main_cat_walk_blink_closed_1.png",
+    "main_cat_walk_blink_closed_2.png",
+    "main_cat_walk_blink_closed_3.png",
+    "main_cat_walk_blink_closed_4.png",
+    "main_cat_walk_blink_closed_5.png",
+    "main_cat_walk_blink_closed_6.png",
+    "main_cat_walk_blink_closed_7.png"
    ]
   },
   "dragon": {
@@ -2596,6 +2676,46 @@
     "main_dragon_slashLearnBulb_17.png",
     "main_dragon_slashLearnBulb_18.png",
     "main_dragon_slashLearnBulb_19.png"
+   ],
+   "idle_blink_half": [
+    "main_dragon_idle_blink_half_0.png",
+    "main_dragon_idle_blink_half_1.png",
+    "main_dragon_idle_blink_half_2.png",
+    "main_dragon_idle_blink_half_3.png",
+    "main_dragon_idle_blink_half_4.png",
+    "main_dragon_idle_blink_half_5.png",
+    "main_dragon_idle_blink_half_6.png",
+    "main_dragon_idle_blink_half_7.png"
+   ],
+   "idle_blink_closed": [
+    "main_dragon_idle_blink_closed_0.png",
+    "main_dragon_idle_blink_closed_1.png",
+    "main_dragon_idle_blink_closed_2.png",
+    "main_dragon_idle_blink_closed_3.png",
+    "main_dragon_idle_blink_closed_4.png",
+    "main_dragon_idle_blink_closed_5.png",
+    "main_dragon_idle_blink_closed_6.png",
+    "main_dragon_idle_blink_closed_7.png"
+   ],
+   "walk_blink_half": [
+    "main_dragon_walk_blink_half_0.png",
+    "main_dragon_walk_blink_half_1.png",
+    "main_dragon_walk_blink_half_2.png",
+    "main_dragon_walk_blink_half_3.png",
+    "main_dragon_walk_blink_half_4.png",
+    "main_dragon_walk_blink_half_5.png",
+    "main_dragon_walk_blink_half_6.png",
+    "main_dragon_walk_blink_half_7.png"
+   ],
+   "walk_blink_closed": [
+    "main_dragon_walk_blink_closed_0.png",
+    "main_dragon_walk_blink_closed_1.png",
+    "main_dragon_walk_blink_closed_2.png",
+    "main_dragon_walk_blink_closed_3.png",
+    "main_dragon_walk_blink_closed_4.png",
+    "main_dragon_walk_blink_closed_5.png",
+    "main_dragon_walk_blink_closed_6.png",
+    "main_dragon_walk_blink_closed_7.png"
    ]
   },
   "whale": {
@@ -3462,23 +3582,69 @@
     "main_whale_slashLearnBulb_17.png",
     "main_whale_slashLearnBulb_18.png",
     "main_whale_slashLearnBulb_19.png"
+   ],
+   "idle_blink_half": [
+    "main_whale_idle_blink_half_0.png",
+    "main_whale_idle_blink_half_1.png",
+    "main_whale_idle_blink_half_2.png",
+    "main_whale_idle_blink_half_3.png",
+    "main_whale_idle_blink_half_4.png",
+    "main_whale_idle_blink_half_5.png",
+    "main_whale_idle_blink_half_6.png",
+    "main_whale_idle_blink_half_7.png"
+   ],
+   "idle_blink_closed": [
+    "main_whale_idle_blink_closed_0.png",
+    "main_whale_idle_blink_closed_1.png",
+    "main_whale_idle_blink_closed_2.png",
+    "main_whale_idle_blink_closed_3.png",
+    "main_whale_idle_blink_closed_4.png",
+    "main_whale_idle_blink_closed_5.png",
+    "main_whale_idle_blink_closed_6.png",
+    "main_whale_idle_blink_closed_7.png"
+   ],
+   "walk_blink_half": [
+    "main_whale_walk_blink_half_0.png",
+    "main_whale_walk_blink_half_1.png",
+    "main_whale_walk_blink_half_2.png",
+    "main_whale_walk_blink_half_3.png",
+    "main_whale_walk_blink_half_4.png",
+    "main_whale_walk_blink_half_5.png",
+    "main_whale_walk_blink_half_6.png",
+    "main_whale_walk_blink_half_7.png"
+   ],
+   "walk_blink_closed": [
+    "main_whale_walk_blink_closed_0.png",
+    "main_whale_walk_blink_closed_1.png",
+    "main_whale_walk_blink_closed_2.png",
+    "main_whale_walk_blink_closed_3.png",
+    "main_whale_walk_blink_closed_4.png",
+    "main_whale_walk_blink_closed_5.png",
+    "main_whale_walk_blink_closed_6.png",
+    "main_whale_walk_blink_closed_7.png"
    ]
   }
  },
  "mini": {
   "cowboy": {
    "base": "mini_cowboy_base.png",
+   "base_blink": "mini_cowboy_base_blink.png",
    "walkA": "mini_cowboy_walkA.png",
+   "walkA_blink": "mini_cowboy_walkA_blink.png",
    "trick": "mini_cowboy_trick.png"
   },
   "shades": {
    "base": "mini_shades_base.png",
+   "base_blink": "mini_shades_base_blink.png",
    "walkA": "mini_shades_walkA.png",
+   "walkA_blink": "mini_shades_walkA_blink.png",
    "trick": "mini_shades_trick.png"
   },
   "wizard": {
    "base": "mini_wizard_base.png",
+   "base_blink": "mini_wizard_base_blink.png",
    "walkA": "mini_wizard_walkA.png",
+   "walkA_blink": "mini_wizard_walkA_blink.png",
    "trick": "mini_wizard_trick.png"
   }
  },
