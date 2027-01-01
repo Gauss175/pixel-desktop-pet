@@ -155,6 +155,9 @@ const POSES = {
   slashGrill: { frames: 20, opts: () => ({}) },
   slashLearnBook: { frames: 20, opts: () => ({}) },
   slashLearnBulb: { frames: 20, opts: () => ({}) },
+  // --- duet / group-routine poses (from the plugin rig) ---
+  readAlong: { frames: 16, opts: () => ({}) },
+  chatGreet: { frames: 24, opts: (kind) => ({ sym: kind === 'cat' ? 'note' : 'heart' }) },
 };
 for (const kind of MAIN) {
   meta.main[kind] = {};
@@ -162,28 +165,48 @@ for (const kind of MAIN) {
     const files = [];
     for (let t = 0; t < cfg.frames; t++) {
       const cv = makeCanvas(96, 84);
-      rig.mascotArt.drawMainActor(cv.ctx, kind, pose, t, 8, 17, 3, cfg.opts());
+      rig.mascotArt.drawMainActor(cv.ctx, kind, pose, t, 8, 17, 3, cfg.opts(kind));
       const name = `main_${kind}_${pose}_${t}`;
       files.push(name + '.png');
       save(name, cv);
     }
     meta.main[kind][pose] = files;
   }
-  // Blink variants for the plugin's blinkable poses (idle / walk): the rig
-  // swaps only the eyes layer to 'half' or 'blink' (closed), matching the
-  // companion plugin's BLINK_SINGLE / BLINK_DOUBLE sequences.
-  for (const pose of ['idle', 'walk']) {
-    const cfg = POSES[pose];
-    for (const stage of ['half', 'closed']) {
+  // lookNod: the rig's recipe takes dir + clipParam.  The duet passes
+  // param 5 for one partner and 9 for the other; render all four variants.
+  const blinkables = [
+    { key: 'idle', pose: 'idle', frames: POSES.idle.frames, opts: POSES.idle.opts(kind) },
+    { key: 'walk', pose: 'walk', frames: POSES.walk.frames, opts: POSES.walk.opts(kind) },
+    { key: 'readAlong', pose: 'readAlong', frames: POSES.readAlong.frames, opts: {} },
+  ];
+  for (const dir of ['left', 'right']) {
+    for (const param of [5, 9]) {
+      const key = `lookNod_${dir === 'left' ? 'L' : 'R'}_${param}`;
       const files = [];
-      for (let t = 0; t < cfg.frames; t++) {
+      for (let t = 0; t < 20; t++) {
         const cv = makeCanvas(96, 84);
-        rig.mascotArt.drawMainActor(cv.ctx, kind, pose, t, 8, 17, 3, { ...cfg.opts(), blinkStage: stage });
-        const name = `main_${kind}_${pose}_blink_${stage}_${t}`;
+        rig.mascotArt.drawMainActor(cv.ctx, kind, 'lookNod', t, 8, 17, 3, { dir, clipParam: param });
+        const name = `main_${kind}_${key}_${t}`;
         files.push(name + '.png');
         save(name, cv);
       }
-      meta.main[kind][`${pose}_blink_${stage}`] = files;
+      meta.main[kind][key] = files;
+      blinkables.push({ key, pose: 'lookNod', frames: 20, opts: { dir, clipParam: param } });
+    }
+  }
+  // Blink variants for the plugin's blinkable poses: the rig swaps only the
+  // eyes layer to 'half' or 'closed', matching BLINK_SINGLE / BLINK_DOUBLE.
+  for (const b of blinkables) {
+    for (const stage of ['half', 'closed']) {
+      const files = [];
+      for (let t = 0; t < b.frames; t++) {
+        const cv = makeCanvas(96, 84);
+        rig.mascotArt.drawMainActor(cv.ctx, kind, b.pose, t, 8, 17, 3, { ...b.opts, blinkStage: stage });
+        const name = `main_${kind}_${b.key}_blink_${stage}_${t}`;
+        files.push(name + '.png');
+        save(name, cv);
+      }
+      meta.main[kind][`${b.key}_blink_${stage}`] = files;
     }
   }
 }
@@ -227,6 +250,22 @@ for (const name of ['heart', 'spark', 'note', 'bang', 'sweat', 'tilde', 'q', 've
   rig.drawLayerSet(cv.ctx, 14, 16, 3, rig.PALETTES.clawd, [layer]);
   save('fx_' + name, cv);
   meta.fx[name] = 'fx_' + name + '.png';
+}
+// snack props for mini crabs (hotCup / donut frames from the plugin rig)
+for (const [name, keys] of Object.entries({ hotCup: ['hotCup0', 'hotCup1'], donut: ['donut0', 'donut1'] })) {
+  meta.props[name] = [];
+  keys.forEach((key, idx) => {
+    const spr = rig.PROPS[key];
+    if (!spr) return;
+    const rows = spr.rows.length;
+    const cv = makeCanvas(24, 24);
+    const oy = Math.max(0, Math.floor(24 / 3) - rows);
+    // draw the prop rows at their own origin (spr.ox/oy is the plugin's
+    // placement inside the mini canvas; we position the prop in paintEvent)
+    rig.drawLayerSet(cv.ctx, 0, oy, 3, rig.PALETTES.clawd, [{ ...spr, ox: 0, oy: 0 }]);
+    save('prop_' + key, cv);
+    meta.props[name].push('prop_' + key + '.png');
+  });
 }
 // habitat anchor props (same 24x30 css-px sprites as the companion plugin)
 for (const [name, key] of Object.entries({ cactus: 'habCactus', lamp: 'habLamp', hourglass: 'habHourglass' })) {

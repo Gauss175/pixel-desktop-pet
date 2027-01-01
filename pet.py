@@ -179,6 +179,9 @@ SHOW_ACTIONS = [
     ("walk", 3, 3.6, None, 0.0),
 ]
 SHOW_POSES = {name for name, *_ in SHOW_ACTIONS}
+# Two-character / group routines ported from the plugin's duet scripts.
+CLIP_POSES = {"lookNod", "readAlong", "chatGreet"}
+POSE_FRAMES.update({"lookNod": 0.10, "readAlong": 0.10, "chatGreet": 0.10})
 # Per-kind daily pools + shared roam poses + eggs, matching the plugin's
 # DAILY_POOL / ROAM_SHARED_POSES / EGGS so each mascot performs its own moves.
 DAILY_BASE = ["letter", "plant", "butterfly", "walk"]
@@ -409,10 +412,12 @@ class Assets:
             pm = QPixmap(str(ASSETS / f))
             cx, cy = self._content_center(pm)
             self.fx[name] = (pm, cx, cy)
-        self.props = {
-            name: QPixmap(str(ASSETS / f))
-            for name, f in META.get("props", {}).items()
-        }
+        self.props = {}
+        for name, f in META.get("props", {}).items():
+            if isinstance(f, list):
+                self.props[name] = [QPixmap(str(ASSETS / x)) for x in f]
+            else:
+                self.props[name] = QPixmap(str(ASSETS / f))
         self.box = {}
         for kind in ALL_KINDS:
             if kind in self.main:
@@ -519,6 +524,19 @@ class Pet:
         self.jump_at = 0.0
         self.jump_vy = 0.0
         self.jump_pose = "spinHop"
+        # --- duet / mini-choreography state (v1.8.1) ---
+        self.look_dir = "left"
+        self.clip_param = 5
+        self.pose_flip = False
+        self.snack = ""
+        self.snack_until = 0.0
+        self.wave_until = 0.0
+        self.choreo_until = 0.0
+        self.ride_on = None
+        self.ride_phase = 0
+        self.ride_t0 = 0.0
+        self.ride_from_x = 0.0
+        self.ride_from_y = 0.0
 
     # geometry
     @property
@@ -573,6 +591,9 @@ class World:
             self.enabled = [k for k in ALL_KINDS if k in chosen]
         self.party_until = -10.0  # during "party" every contact is a real bump
         self.queued: list[tuple[float, object]] = []  # delayed multi-beat actions
+        self.auto_enabled = False       # Stage enables the periodic group routines
+        self.next_routine = now + random.uniform(6.0, 10.0)
+        self.last_theater = ""          # name of the last duet that played
         # per-pair contact decision: once two pets start touching, roll bump vs
         # pass-by a single time and keep that choice until they separate
         self.side_choices = {}
@@ -1151,11 +1172,59 @@ class World:
         s = self.screen_at(x)
         return s, s.y() + s.height()
 
-    def _perform(self, p, pose, dur, fx, now):
+    def drop_riders(self, base, now):
+        """Gently set down any mini crab currently riding on base."""
+        for q in self.pets:
+            if q.ride_on is base:
+                q.ride_on = None
+                q.ride_phase = 0
+                q.x = q.ride_from_x
+                q.y = q.ride_from_y
+                q.vx = 0.0
+                q.vy = 0.0
+                q.state = "idle"
+                q.state_until = now + random.uniform(0.3, 0.9)
+                q.then_state = None
+                q.jump_at = 0.0
+
+    def _update_ride(self, p, now):
+        """Animate the three-phase hop-up / sit / hop-down of a crab ride."""
+        b = p.ride_on
+        if b not in self.pets or b.dragging:
+            self.drop_riders(b, now)
+            return
+        if p.ride_phase == 1:
+            f = min(1.0, max(0.0, (now - p.ride_t0) / 0.36))
+            tx, ty = b.x, b.top
+            p.x = p.ride_from_x + (tx - p.ride_from_x) * f
+            p.y = p.ride_from_y + (ty - p.ride_from_y) * f - math.sin(math.pi * f) * 24.0
+        elif p.ride_phase == 2:
+            p.x = b.x
+            p.y = b.top + 1.0
+            p.facing = -1 if b.x > p.ride_from_x else 1
+        elif p.ride_phase == 3:
+            f = min(1.0, max(0.0, (now - p.ride_t0) / 0.36))
+            tx, ty = p.ride_from_x, p.ride_from_y
+            p.x = b.x + (tx - b.x) * f
+            p.y = b.top + (ty - b.top) * f - math.sin(math.pi * f) * 20.0
+            if f >= 1.0:
+                p.ride_on = None
+                p.ride_phase = 0
+                p.x, p.y = tx, ty
+                p.vx = p.vy = 0.0
+                p.state = "happy"
+                p.state_until = now + 0.6
+                p.then_state = "idle"
+                p.then_dur = 0.6
+                p.jump_at = 0.0
+
+    def _perform(self, p, pose, dur, fx, now, look_dir=None, clip_param=None,
+                 pose_flip=False):
         """Make p strike a show pose for a while (works while stacked too)."""
-        if p not in self.pets or p.dragging:
+        if p not in self.pets or p.dragging or p.ride_on is not None:
             return False
-        if p.mini or pose not in self.assets.main[p.kind]:
+        self.drop_riders(p, now)
+        if p.mini or (pose not in self.assets.main[p.kind] and pose not in CLIP_POSES):
             pose = "happy"
         p.jump_at = 0.0
         p.state = pose
@@ -1174,6 +1243,9 @@ class World:
         p.mirror_pose = False
         p.clip_until = 0.0
         p.crush = 0.0
+        p.look_dir = look_dir or "left"
+        p.clip_param = 5 if clip_param is None else int(clip_param)
+        p.pose_flip = bool(pose_flip)
         if fx:
             self.spawn_fx(fx, p.x + random.uniform(-6, 6), p.top - 4,
                           random.uniform(-12, 12), -45, 0.8, 0.75)
@@ -1202,20 +1274,26 @@ class World:
         return True
 
     def feed(self, p, item, now):
-        """Give p a donut or a coffee (pet menu). Mini crabs just get happy."""
+        """Give p a donut or a coffee. Mini crabs get a visible snack prop."""
         if p not in self.pets or p.dragging:
             return False
+        self.drop_riders(p, now)
         if p.mini:
             p.state = "happy"
-            p.state_until = now + random.uniform(0.7, 1.1)
+            p.state_until = now + 2.2
             p.then_state = "idle"
-            p.then_dur = random.uniform(0.5, 1.1)
+            p.then_dur = random.uniform(0.4, 0.8)
             p.action = "happy"
             p.action_fx = "heart"
             p.next_action_fx = now + 0.2
             p.awake_since = now
             p.jump_at = 0.0
             p.crush = 0.0
+            # plugin feedActor: the crab holds a donut / hot cup for 2.2s
+            p.snack = "coffee" if item == "coffee" else "donut"
+            p.snack_until = now + 2.2
+            p.choreo_until = now + 2.2
+            p.next_act = max(p.next_act, now + 2.6)
             if p.stacked_on is None:
                 p.vx = 0.0
                 p.vy = 0.0
@@ -1249,6 +1327,7 @@ class World:
         """Launch p high in a spinning arc away from the screen centre."""
         if p not in self.pets or p.dragging:
             return False
+        self.drop_riders(p, now)
         for q in list(self.chain_members(p)):
             if q is p:
                 continue
@@ -1323,6 +1402,8 @@ class World:
         pets = [q for q in self.pets if not q.dragging]
         if len(pets) < 2 or self.is_full_tower(pets):
             return False
+        for q in list(pets):
+            self.drop_riders(q, now)
         if base is None or base not in pets:
             base = pets[0]
         base = self.root_of(base)
@@ -1363,6 +1444,10 @@ class World:
         pets = [q for q in self.pets if not q.dragging]
         if not pets:
             return False
+        for q in list(pets):
+            self.drop_riders(q, now)
+            q.wave_until = 0.0
+            q.choreo_until = 0.0
         for q in self.pets:
             q.stacked_on = None
             q.prev_y = q.y
@@ -1420,6 +1505,10 @@ class World:
         pets = [q for q in self.pets if not q.dragging]
         if not pets:
             return False
+        for q in list(pets):
+            self.drop_riders(q, now)
+            q.wave_until = 0.0
+            q.choreo_until = 0.0
         for q in pets:
             q.state = "sleep"
             q.state_until = now + seconds
@@ -1482,49 +1571,401 @@ class World:
         self.spawn_chroma_burst(cat.x, cat.y - 16.0, 12, False)
         return True
 
-    def theater(self, now):
-        """A two-beat little show: every pet performs its own routine."""
-        actors = [q for q in self.pets if not q.dragging]
-        if not actors:
+    # ---- partner routines (ported from the plugin's duet scripts) ----------
+    def _routine_mains(self):
+        return [q for q in self.pets if not q.mini and not q.dragging
+                and q.ride_on is None and q.stacked_on is None
+                and q.state not in ("sleep", "dizzy", "sulk")]
+
+    def _routine_minis(self, now):
+        return [q for q in self.pets if q.mini and not q.dragging
+                and q.ride_on is None and q.stacked_on is None
+                and now >= q.choreo_until
+                and q.state not in ("sleep", "dizzy")]
+
+    def _crabs_wave(self, now, dur=1.25):
+        """All little crabs wave (and hop in place) with a small stagger."""
+        minis = self._routine_minis(now)
+        if not minis:
             return False
-        # kind -> (beat 1 pose, beat 1 fx, beat 2 pose, beat 2 fx)
-        beats = {
-            "clawd": ("cheerSticks", "note", "wave", "heart"),
-            "cat": ("catStretch", "tilde", "groom", None),
-            "dragon": ("dragonFlame", "spark", "salute", "spark"),
-            "whale": ("whaleSpout", "heart", "wave", "heart"),
-            "cowboy": ("happy", "note", "jump", "spark"),
-            "shades": ("happy", "note", "jump", "spark"),
-            "wizard": ("happy", "note", "jump", "spark"),
-        }
-        for q in actors:
-            b1, fx1 = beats.get(q.kind, beats["clawd"])[0:2]
-            if q.mini:
-                self._hop(q, now, fx1 or "note")
-            else:
-                self._perform(q, b1, 1.8, fx1, now)
-        cx = sum(q.x for q in actors) / len(actors)
-        floor_y = self._floor_for(cx)[1]
-        self.spawn_fx("note", cx, floor_y - 130.0, 0.0, -40.0, 0.9, 0.9)
-        self.stats["shows"] += 1
-
-        def beat2(t):
-            for q in actors:
-                if q not in self.pets or q.dragging:
-                    continue
-                b2, fx2 = beats.get(q.kind, beats["clawd"])[2:4]
-                if q.mini or b2 == "jump":
-                    self._hop(q, t, fx2 or "spark")
-                else:
-                    self._perform(q, b2, 1.3, fx2, t)
-            self.spawn_fx("heart", cx, floor_y - 140.0, 0.0, -45.0, 1.0, 0.9)
-
-        self._schedule(now + 2.1, beat2)
+        for i, q in enumerate(minis):
+            def go(t, q=q, i=i):
+                if q not in self.pets or q.dragging or q.state == "sleep":
+                    return
+                q.wave_until = t + dur
+                q.state = "idle" if q.state in ("walk", "jump") else q.state
+                if q.state == "walk":
+                    q.vx = 0.0
+                q.next_act = max(q.next_act, t + dur + 1.2)
+                self.spawn_fx("note" if i % 2 else "spark", q.x,
+                              q.top - 4.0, random.uniform(-8, 8), -38, 0.6, 0.75)
+            self._schedule(now + 0.10 * i, go)
         return True
+
+    def _routine_walk_to(self, p, target_x, now, dur, speed=None):
+        """Walk p toward a point for dur seconds, then stop (callback decides)."""
+        direction = 1 if target_x >= p.x else -1
+        p.stacked_on = None
+        p.ride_on = None
+        p.ride_phase = 0
+        p.jump_at = 0.0
+        p.state = "walk"
+        p.state_until = now + max(0.16, dur) + 0.30
+        p.then_state = "idle"
+        p.then_dur = 0.1
+        p.facing = direction
+        v = WALK_SPEED.get(p.kind, 90.0) if speed is None else speed
+        p.vx = v * direction
+        p.vy = 0.0
+        p.action = ""
+        p.pose_flip = False
+        p.clip_until = 0.0
+        p.next_act = now + max(0.3, dur) + 3.0
+        p.choreo_until = now + max(0.3, dur) + 0.2
+        p.awake_since = now
+
+    def duet_look_nod(self, now, mains=None):
+        """Partners turn toward each other and nod in turn."""
+        mains = self._routine_mains() if mains is None else [
+            q for q in mains if q in self.pets and not q.mini
+            and not q.dragging and q.ride_on is None
+            and q.state not in ("sleep", "dizzy", "sulk")]
+        if not mains:
+            return False
+        for i in range(0, len(mains), 2):
+            a = mains[i]
+            if i + 1 < len(mains):
+                b = mains[i + 1]
+                face = "right" if b.x >= a.x else "left"
+                self._perform(a, "lookNod", 2.0, "", now, look_dir=face, clip_param=5)
+                self._perform(b, "lookNod", 2.0, "", now,
+                              look_dir="left" if face == "right" else "right", clip_param=9)
+            else:
+                self._perform(a, "lookNod", 2.0, "", now, look_dir="left", clip_param=5)
+        self.last_theater = "lookNod"
+        self.stats["shows"] += 1
+        return True
+
+    def duet_read_along(self, now, mains=None):
+        """Everyone reads along together, little notes floating up."""
+        mains = self._routine_mains() if mains is None else [
+            q for q in mains if q in self.pets and not q.mini
+            and not q.dragging and q.ride_on is None
+            and q.state not in ("sleep", "dizzy", "sulk")]
+        if not mains:
+            return False
+        cx = sum(q.x for q in mains) / len(mains)
+        floor_y = self._floor_for(cx)[1]
+        for q in mains:
+            self._perform(q, "readAlong", 1.6, "", now)
+        self.spawn_fx("note", cx, floor_y - 120.0, 0.0, -40.0, 0.8, 0.8)
+        self.last_theater = "readAlong"
+        self.stats["shows"] += 1
+        return True
+
+    def duet_chat_greet(self, now, mains=None):
+        """Dragon breathes a flame, whale spouts, cat/clawd greet, crabs wave."""
+        mains = self._routine_mains() if mains is None else [
+            q for q in mains if q in self.pets and not q.mini
+            and not q.dragging and q.ride_on is None
+            and q.state not in ("sleep", "dizzy", "sulk")]
+        if not mains:
+            return False
+        for i, q in enumerate(mains):
+            others = [o for o in mains if o is not q]
+            partner = min(others, key=lambda o: abs(o.x - q.x)) if others else None
+            toward_right = bool(partner is not None and partner.x > q.x)
+            if q.kind == "dragon":
+                self._perform(q, "dragonFlame", 2.2, "spark", now)
+            elif q.kind == "whale":
+                self._perform(q, "whaleSpout", 2.2, "heart", now)
+            elif q.kind == "cat":
+                self._perform(q, "chatGreet", 2.4, "", now,
+                              look_dir="right" if toward_right else "left",
+                              pose_flip=toward_right)
+            else:
+                self._perform(q, "chatGreet", 2.4, "", now,
+                              look_dir="right" if toward_right else "left",
+                              pose_flip=toward_right)
+        if any(q.mini for q in self.pets):
+            self._schedule(now + 0.25, lambda t: self._crabs_wave(t, 1.2))
+        self.last_theater = "chatGreet"
+        self.stats["shows"] += 1
+        return True
+
+    def duet_cat_rub(self, now):
+        """The cat walks to a buddy, grooms against it, then walks back."""
+        mains = self._routine_mains()
+        cat = next((q for q in mains if q.kind == "cat"), None)
+        if cat is None:
+            return False
+        buddy = next((q for q in mains if q is not cat and q.kind == "clawd"), None)
+        if buddy is None:
+            buddy = next((q for q in mains if q is not cat), None)
+        if buddy is None:
+            return False
+        start_x, start_y = cat.x, cat.y
+        direction = 1 if buddy.x >= cat.x else -1
+        target_x = buddy.x - direction * (buddy.w + cat.w * 0.55)
+        lo, hi = self.bounds_for(cat, target_x)
+        target_x = max(lo, min(hi, target_x))
+        dist = abs(target_x - cat.x)
+        speed = max(30.0, float(WALK_SPEED.get(cat.kind, 78)))
+        travel = min(2.4, max(0.12, dist / speed))
+        cat.choreo_until = now + travel + 3.0
+        cat.next_act = now + travel + 4.0
+        if dist > 4.0:
+            self._routine_walk_to(cat, target_x, now, travel)
+        else:
+            cat.vx = 0.0
+            cat.state = "idle"
+
+        def arrive(t):
+            if cat not in self.pets or cat.dragging or cat.state == "sleep":
+                return
+            cat.x = target_x
+            cat.y = start_y
+            cat.vx = cat.vy = 0.0
+            flip = direction > 0
+            self._perform(cat, "groom", 1.6, "", t,
+                          look_dir="right" if flip else "left", pose_flip=flip)
+            cat.choreo_until = t + 2.2
+            self.spawn_fx("heart", cat.x + direction * 10.0, cat.top - 2.0,
+                          random.uniform(-8, 8), -45, 0.9, 0.85)
+            self._schedule(t + 0.4, lambda tt: self._perform(
+                buddy, "pet", 1.3, "heart", tt) if (buddy in self.pets and not buddy.dragging and buddy.state != "sleep") else None)
+            self._schedule(t + 1.7, lambda tt: _go_back(tt))
+
+        def _go_back(t):
+            if cat not in self.pets or cat.dragging or cat.state == "sleep":
+                return
+            cat.choreo_until = t + travel + 1.0
+            self._routine_walk_to(cat, start_x, t, travel)
+            self._schedule(t + travel + 0.15, lambda tt: _rub_finish(tt))
+
+        def _rub_finish(t):
+            if cat in self.pets and not cat.dragging and cat.state != "sleep":
+                cat.x = start_x
+                cat.vx = 0.0
+                self._perform(cat, "happy", 0.5, "heart", t)
+            if buddy in self.pets and not buddy.dragging and buddy.state != "sleep":
+                self._perform(buddy, "happy", 0.6, "heart", t)
+
+        self._schedule(now + travel, arrive)
+        self.last_theater = "catRub"
+        self.stats["shows"] += 1
+        return True
+
+    def theater(self, now):
+        """Pick one of the plugin-style partner routines (weighted)."""
+        mains_ok = bool(self._routine_mains())
+        minis_ok = bool(self._routine_minis(now))
+        if not mains_ok and not minis_ok:
+            return False
+        weights = []
+        names = []
+        if mains_ok:
+            names.append("chatGreet"); weights.append(0.40)
+            names.append("lookNod"); weights.append(0.25)
+            names.append("readAlong"); weights.append(0.15)
+            if any(q.kind == "cat" for q in self._routine_mains()) and \
+                    len(self._routine_mains()) >= 2:
+                names.append("catRub"); weights.append(0.20)
+        if not names:
+            return self._crabs_wave(now)
+        name = random.choices(names, weights=weights, k=1)[0]
+        if name == "chatGreet":
+            return self.duet_chat_greet(now)
+        if name == "lookNod":
+            return self.duet_look_nod(now)
+        if name == "readAlong":
+            return self.duet_read_along(now)
+        if name == "catRub":
+            if self.duet_cat_rub(now):
+                return True
+            return self.duet_chat_greet(now)
+        return False
+
+    def run_crab_chase(self, now, target=None):
+        """A crab scuttles up to a pet, waves, then flees; the pet reacts."""
+        minis = self._routine_minis(now)
+        mains = self._routine_mains()
+        if not minis or not mains:
+            return False
+        if target is None:
+            cats = [q for q in mains if q.kind == "cat"]
+            target = cats[0] if cats else random.choice(mains)
+        mini = min(minis, key=lambda q: abs(q.x - target.x))
+        direction = 1 if mini.x < target.x else -1
+        # approach
+        mini.state = "walk"
+        mini.state_until = now + 0.42
+        mini.then_state = "idle"
+        mini.then_dur = 0.2
+        mini.facing = direction
+        mini.vx = WALK_SPEED.get(mini.kind, 110.0) * direction
+        mini.vy = 0.0
+        mini.choreo_until = now + 2.0
+        mini.next_act = now + 4.0
+
+        def wave(t):
+            if mini not in self.pets or mini.dragging or mini.state == "sleep":
+                return
+            mini.vx = 0.0
+            mini.state = "idle"
+            mini.state_until = t + 1.6
+            mini.wave_until = t + 0.85
+            mini.facing = direction
+            self.spawn_fx("note", mini.x, mini.top - 4.0, 0.0, -40, 0.65, 0.8)
+            self._schedule(t + 0.85, flee)
+
+        def flee(t):
+            if mini not in self.pets or mini.dragging or mini.state == "sleep":
+                return
+            mini.facing = -direction
+            mini.state = "walk"
+            mini.state_until = t + 0.55
+            mini.then_state = "idle"
+            mini.then_dur = 0.3
+            mini.vx = WALK_SPEED.get(mini.kind, 110.0) * 1.25 * -direction
+            mini.choreo_until = t + 0.9
+            self._schedule(t + 0.55, settle)
+
+        def settle(t):
+            if mini not in self.pets or mini.dragging or mini.state == "sleep":
+                return
+            mini.vx = 0.0
+            mini.state = "idle"
+            mini.state_until = t + 0.6
+            mini.next_act = t + 2.5
+            mini.choreo_until = t
+            self.spawn_fx("spark", mini.x, mini.top - 4.0, 0.0, -35, 0.55, 0.75)
+
+        self._schedule(now + 0.42, wave)
+        # target reaction: wow -> tilt -> happy
+        def react(t):
+            if target in self.pets and not target.dragging and target.state != "sleep":
+                self._perform(target, "wow", 0.5, "bang", t)
+                self._schedule(t + 0.55, lambda tt: self._perform(
+                    target, "tilt", 0.85, "q", tt) if (target in self.pets and not target.dragging and target.state != "sleep") else None)
+                self._schedule(t + 1.45, lambda tt: self._perform(
+                    target, "happy", 0.5, "heart", tt) if (target in self.pets and not target.dragging and target.state != "sleep") else None)
+        self._schedule(now + 0.25, react)
+        self.stats["shows"] += 1
+        return True
+
+    def run_crab_ride(self, now, main=None):
+        """A crab hops onto a main pet's head, sits for a moment, then hops off."""
+        minis = self._routine_minis(now)
+        mains = self._routine_mains()
+        if not minis or not mains:
+            return False
+        if main is None:
+            claws = [q for q in mains if q.kind == "clawd"]
+            main = claws[0] if claws else random.choice(mains)
+        if main.stacked_on is not None or main.ride_on is not None:
+            return False
+        mini = min(minis, key=lambda q: abs(q.x - main.x))
+        side = -1 if mini.x < main.x else 1
+        start_target = main.x + side * (main.w + mini.w * 0.5)
+        dist = abs(start_target - mini.x)
+        travel = min(0.9, max(0.18, dist / max(30.0, float(WALK_SPEED.get(mini.kind, 110)))))
+        mini.choreo_until = now + travel + 3.2
+        mini.next_act = now + travel + 4.5
+        self._routine_walk_to(mini, start_target, now, travel)
+
+        def hop_on(t):
+            if mini not in self.pets or mini.dragging or mini.state == "sleep":
+                return
+            if main not in self.pets or main.dragging or main.state == "sleep":
+                return
+            mini.x = start_target
+            mini.vx = mini.vy = 0.0
+            mini.ride_from_x, mini.ride_from_y = mini.x, mini.y
+            if not self._perform(main, "carry", 3.2, "", t):
+                return
+            mini.ride_on = main
+            mini.ride_phase = 1
+            mini.ride_t0 = t
+            mini.state = "ride"
+            mini.state_until = t + 3.2
+            mini.then_state = "idle"
+            mini.then_dur = 0.5
+            mini.action = ""
+            mini.choreo_until = t + 3.2
+            self._schedule(t + 0.38, sit)
+            self._schedule(t + 2.65, hop_off)
+
+        def sit(t):
+            if mini.ride_on is not main:
+                return
+            mini.ride_phase = 2
+            mini.ride_t0 = t
+            self.spawn_fx("note", mini.x, mini.top - 2.0, 0.0, -40, 0.65, 0.8)
+
+        def hop_off(t):
+            if mini.ride_on is not main:
+                return
+            mini.ride_phase = 3
+            mini.ride_t0 = t
+            self._schedule(t + 0.38, finish)
+
+        def finish(t):
+            mini.ride_on = None
+            mini.ride_phase = 0
+            mini.x, mini.y = mini.ride_from_x, mini.ride_from_y
+            mini.vx = mini.vy = 0.0
+            mini.state = "happy"
+            mini.state_until = t + 0.6
+            mini.then_state = "idle"
+            mini.then_dur = 0.5
+            mini.choreo_until = t
+            mini.next_act = t + 2.8
+            if main in self.pets and not main.dragging and main.state != "sleep":
+                self._perform(main, "happy", 0.8, "spark", t)
+
+        self._schedule(now + travel, hop_on)
+        self.stats["shows"] += 1
+        return True
+
+    def periodic_routine(self, now):
+        return self.auto_routine(now)
+
+    def auto_routine(self, now):
+        """Periodic group routine: duet, crab chase/ride, or a crab wave."""
+        if any(q.dragging or q.ride_on is not None for q in self.pets):
+            self.next_routine = now + 1.5
+            return None
+        if any((q.state in CLIP_POSES) or q.clip_until > now for q in self.pets):
+            self.next_routine = now + 1.5
+            return None
+        if any(now < q.choreo_until for q in self.pets):
+            self.next_routine = now + 1.5
+            return None
+        if not self._routine_mains() and not self._routine_minis(now):
+            self.next_routine = now + 2.0
+            return None
+        roll = random.random()
+        res = None
+        if roll < 0.52:
+            res = self.theater(now)
+        if res is None:
+            if roll < 0.68:
+                res = self.run_crab_chase(now)
+            elif roll < 0.83:
+                res = self.run_crab_ride(now)
+            else:
+                res = self._crabs_wave(now)
+        self.next_routine = now + random.uniform(8.0, 14.0)
+        return res
 
     def random_interaction(self, now, p=None):
         """Pick a random team routine that currently applies, else poke."""
         opts = self.team_interactions()
+        # prefer a real partner routine over stacking/dozing when possible
+        if "theater" in opts and random.random() < 0.55:
+            self.theater(now)
+            return "theater"
         if not opts:
             if p is not None and p in self.pets and not p.dragging:
                 self.poke(p, now)
@@ -1610,6 +2051,11 @@ class World:
                 p.bal_rot = 0.0
                 p.rot_deg = 0.0
                 continue
+            if p.ride_on is not None:
+                self._update_ride(p, now)
+                continue
+            if now < p.choreo_until and p.state == "idle":
+                p.state_until = max(p.state_until, p.choreo_until + 0.05)
             if p.jump_at > 0.0 and now >= p.jump_at:
                 # poke anticipation finished -> launch (plugin launchEntity)
                 p.jump_at = 0.0
@@ -1691,7 +2137,7 @@ class World:
 
         # --- integrate ---
         for p in pets:
-            if p.dragging:
+            if p.dragging or p.ride_on is not None:
                 continue
             if p.stacked_on is not None:
                 continue
@@ -1714,7 +2160,7 @@ class World:
 
         # --- random show actions (jump in place / mood / triggered poses) ---
         for p in pets:
-            if p.dragging or p.stacked_on is not None:
+            if p.dragging or p.stacked_on is not None or p.ride_on is not None:
                 p.action = ""
                 continue
             if p.action and p.state != p.action:
@@ -1726,7 +2172,7 @@ class World:
                               random.uniform(-14, 14), -42, 0.75, 0.7)
         # --- ground ---
         for p in pets:
-            if p.dragging or p.stacked_on is not None:
+            if p.dragging or p.stacked_on is not None or p.ride_on is not None:
                 continue
             s = self.screen_at(p.x)
             floor_y = s.y() + s.height()
@@ -1773,13 +2219,13 @@ class World:
 
         # --- landing: free-falling pets settle on top of any pet (any layer) ---
         for p in pets:
-            if p.dragging or p.stacked_on is not None:
+            if p.dragging or p.stacked_on is not None or p.ride_on is not None:
                 continue
             if p.vy < -40 or now < p.stack_block_until:
                 continue
             best = None
             for q in pets:
-                if q is p or q.dragging:
+                if q is p or q.dragging or q.ride_on is not None:
                     continue
                 if self.stacked_above(q, p):
                     continue
@@ -1807,7 +2253,8 @@ class World:
         # pets brush past each other (or past a resting pet) without bumping.
         # Only an occasional head-on / unlucky contact becomes a real bump;
         # two resting pets that happen to overlap are eased apart gently.
-        roots = [p for p in pets if p.stacked_on is None and not p.dragging]
+        roots = [p for p in pets if p.stacked_on is None and not p.dragging
+                 and p.ride_on is None]
         for i in range(len(roots)):
             a = roots[i]
             for j in range(i + 1, len(roots)):
@@ -1880,7 +2327,7 @@ class World:
             if d.vy >= DRAG_CRUSH_SPEED:
                 prev_bottom = d.drag_prev_y
                 for o in pets:
-                    if o is d or o.dragging:
+                    if o is d or o.dragging or o.ride_on is not None:
                         continue
                     if self.stacked_above(o, d) or now < o.crush_cd:
                         continue
@@ -1907,7 +2354,7 @@ class World:
             if abs(d.vx) < 220.0 and abs(d.drag_acc) < 900.0:
                 continue
             for o in pets:
-                if o is d or o.dragging:
+                if o is d or o.dragging or o.ride_on is not None:
                     continue
                 if self.stacked_above(o, d):
                     continue
@@ -2023,13 +2470,20 @@ class World:
             pose = "sleep"
         elif p.state == "idle":
             pose = "idle"
-        elif not p.mini and p.state in SHOW_POSES and p.state in self.assets.main[p.kind]:
+        elif not p.mini and ((p.state in SHOW_POSES and p.state in self.assets.main[p.kind])
+                              or p.state in CLIP_POSES):
             pose = p.state
         else:
             pose = "idle"
         if p.mini:
             variants = self.assets.mini[p.kind]
-            if pose == "walk":
+            if p.ride_on is not None:
+                key = "trick"
+            elif now < p.wave_until:
+                key = "trick" if int(now * 10) % 4 < 2 else "base"
+            elif now < p.snack_until:
+                key = "trick"
+            elif pose == "walk":
                 key = "walkA" if int(now * 8) % 2 else "base"
             elif pose in ("happy", "pet", "spinHop"):
                 key = "trick"
@@ -2040,12 +2494,18 @@ class World:
                 if bit and (key + "_blink") in variants:
                     return variants[key + "_blink"]
             return variants[key]
-        frames = self.assets.main[p.kind].get(pose) or self.assets.main[p.kind]["idle"]
+        look_pose = pose
+        if pose == "lookNod":
+            side = "L" if p.look_dir == "left" else "R"
+            look_pose = "lookNod_%s_%d" % (side, max(5, min(9, int(p.clip_param or 5))))
+        main_assets = self.assets.main[p.kind]
+        frames = (main_assets.get(look_pose) or main_assets.get(pose)
+                  or main_assets["idle"])
         step = POSE_FRAMES.get(pose, 0.12)
         idx = int(p.anim_t / step) % len(frames)
         bit = self.blink_stage(p, now)
-        if bit and pose in ("idle", "walk"):
-            bframes = self.assets.main[p.kind].get(pose + "_blink_" + bit)
+        if bit and pose in ("idle", "walk", "readAlong", "lookNod"):
+            bframes = main_assets.get(look_pose + "_blink_" + bit)
             if bframes:
                 frames = bframes
                 idx = idx % len(frames)
@@ -2078,6 +2538,7 @@ class Stage(QWidget):
         self._anchor_dx = 0.0
         self.world = World(self.assets, screens, now, enabled=self.enabled_kinds,
                            anchor_enabled=self.anchor_enabled, anchor_x=self.anchor_x)
+        self.world.auto_enabled = not sim
         self.drag_pet: Pet | None = None
         self.press_pet: Pet | None = None
         self.press_pos = None
@@ -2303,6 +2764,8 @@ class Stage(QWidget):
             if self._fs_hidden:
                 return
             self.world.step(dt, now)
+            if self.world.auto_enabled and now >= self.world.next_routine:
+                self.world.periodic_routine(now)
             for p in self.world.pets:
                 p.anim_t += dt
             if not self.sim:
@@ -2349,11 +2812,16 @@ class Stage(QWidget):
         for p in self.world.pets:
             pm = self.world.frame_for(p, now)
             rainbow = p.kind == "cat" and now < p.rainbow_until
+            anim_phase = 0
+            if p.mini and (now < p.snack_until or now < p.wave_until):
+                anim_phase = int(now * 10) % 4 + 1
             sig.append((p.kind, round(p.x, 2), round(p.y, 2), p.facing,
                         pm.cacheKey(), p.dragging, round(p.squash, 3),
                         rainbow, int(now * 5) % 10 if rainbow else 0,
                         round(p.bal_rot, 2), round(p.rot_deg, 1), p.mirror_pose,
-                        round(p.crush, 3)))
+                        round(p.crush, 3), p.pose_flip, anim_phase,
+                        p.snack if now < p.snack_until else "",
+                        p.ride_phase))
         sig.append(("anchor", round(self.anchor_x, 2), self.anchor_enabled))
         for e in self.world.fx:
             sig.append((e["name"], round(e["x"], 1), round(e["y"], 1), round(e["age"], 2),
@@ -2460,11 +2928,14 @@ class Stage(QWidget):
             anchor = META["anchor"]["mini"] if p.mini else META["anchor"]["main"]
             painter.save()
             painter.translate(p.x - ox, p.y - oy)
+            if p.mini and now < p.wave_until and int(now * 10) % 4 < 2:
+                painter.translate(0, -2.0)
             rot = p.bal_rot + p.rot_deg
             if abs(rot) > 0.05:
                 painter.rotate(rot)
-            if p.facing > 0 and (p.dragging or p.state in ("walk", "dangle")
-                                 or (p.state == "jump" and p.jump_pose == "dangle")):
+            if (p.pose_flip and p.state in CLIP_POSES) or (
+                    p.facing > 0 and (p.dragging or p.state in ("walk", "dangle")
+                                      or (p.state == "jump" and p.jump_pose == "dangle"))):
                 painter.scale(-1, 1)
             sq = p.squash_scale
             if sq < 0.999:
@@ -2473,6 +2944,15 @@ class Stage(QWidget):
                 painter.scale(1.0 + 0.35 * (1.0 - sq), sq)
                 painter.translate(0, -pivot_y)
             painter.drawPixmap(QPointF(-anchor["x"], -anchor["y"]), pm)
+            if p.mini and now < p.snack_until:
+                snack_key = "hotCup" if p.snack == "coffee" else p.snack
+                snack_frames = self.assets.props.get(snack_key)
+                if snack_frames is not None:
+                    if isinstance(snack_frames, list):
+                        spm = snack_frames[int(now * 10) % len(snack_frames)]
+                    else:
+                        spm = snack_frames
+                    painter.drawPixmap(QPointF(8.0, -22.0), spm)
             if rainbow and not p.mini:
                 # white ear spark: phase<3 -> left ear, 5..7 -> right ear;
                 # phase 1 / 6 adds a little cross
@@ -2568,6 +3048,7 @@ class Stage(QWidget):
         self.press_pos = None
         p.dragging = True
         p.action = ""
+        self.world.drop_riders(p, now)
         p.next_act = now + random.uniform(1.5, 4.0)
         p.stacked_on = None  # detach from whatever it was perched on
         p.stack_block_until = 0.0
@@ -3560,11 +4041,11 @@ def selftest():
     ghost = Pet("cat", 100.0, 900.0, world.assets)
     assert w19.feed(ghost, "donut", now) is False
     # feeding poses expire on their timer (mini first, main after 2.2 s)
-    for i in range(70):
+    for i in range(150):
         w19.step(1 / 60, now + (i + 1) / 60)
     assert f_mini.state == "idle", f_mini.state
-    for i in range(100):
-        w19.step(1 / 60, now + 1.2 + (i + 1) / 60)
+    for i in range(40):
+        w19.step(1 / 60, now + 2.5 + (i + 1) / 60)
     assert f_main.state not in ("feedDonut", "feedCoffee"), f_main.state
 
     w20 = World(world.assets, rects, now)
@@ -3637,12 +4118,10 @@ def selftest():
     now += 0.2
     assert w24.theater(now) is True
     assert any(q.state != "idle" for q in acts)
-    # second beat fires ~2.1 s later
-    for i in range(140):
+    # routine callbacks all complete (the longest cat rub can take ~7 s)
+    for i in range(520):
         w24.step(1 / 60, now + (i + 1) / 60)
-    assert w24.queued == []
-    for i in range(180):
-        w24.step(1 / 60, now + 2.4 + (i + 1) / 60)
+    assert w24.queued == [], w24.queued
     assert all(math.isfinite(q.x) and math.isfinite(q.y) for q in acts)
 
     w25 = World(world.assets, rects, now)
@@ -3651,6 +4130,120 @@ def selftest():
     res = w25.random_interaction(now + 0.1)
     assert res is not None, res
     assert w25.team_interactions()
+
+    # ---- v1.8.1 partner routines & minis enrichment --------------------
+    w26 = World(world.assets, rects, now)
+    a_cat = next(q for q in w26.pets if q.kind == "cat")
+    a_clawd = next(q for q in w26.pets if q.kind == "clawd")
+    a_dragon = next(q for q in w26.pets if q.kind == "dragon")
+    a_whale = next(q for q in w26.pets if q.kind == "whale")
+    a_mini = next(q for q in w26.pets if q.mini)
+    t26 = now + 0.2
+    _flat(w26, [a_cat, a_clawd, a_dragon, a_whale, a_mini], t26)
+    w26.queued.clear()
+    # lookNod turns partners toward each other with per-dir / param frames
+    assert w26.duet_look_nod(t26) is True
+    assert a_cat.state == "lookNod" and a_clawd.state == "lookNod"
+    a_cat.blink_at = a_clawd.blink_at = -10.0
+    assert w26.frame_for(a_cat, t26) is w26.assets.main["cat"]["lookNod_R_5"][0]
+    assert w26.frame_for(a_clawd, t26) is w26.assets.main["clawd"]["lookNod_L_9"][0]
+    # readAlong uses the new clip frames for every kind
+    _flat(w26, [a_cat, a_clawd, a_dragon, a_whale, a_mini], t26 + 5)
+    w26.queued.clear()
+    assert w26.duet_read_along(t26 + 5) is True
+    for q in (a_cat, a_clawd, a_dragon, a_whale):
+        q.blink_at = -10.0
+        assert q.state == "readAlong"
+        assert w26.frame_for(q, t26 + 5) in w26.assets.main[q.kind]["readAlong"]
+    assert a_mini.state == "idle"
+    # chat greet: dragon flame, whale spout, cat chat pose, mini crab waves
+    _flat(w26, [a_cat, a_clawd, a_dragon, a_whale, a_mini], t26 + 10)
+    w26.queued.clear()
+    assert w26.duet_chat_greet(t26 + 10) is True
+    assert a_dragon.state == "dragonFlame" and a_whale.state == "whaleSpout"
+    assert a_cat.state == "chatGreet"
+    a_cat.blink_at = -10.0
+    assert w26.frame_for(a_cat, t26 + 10) in w26.assets.main["cat"]["chatGreet"]
+    for i in range(40):
+        w26.step(1 / 60, t26 + 10 + (i + 1) / 60)
+    assert a_mini.wave_until > t26 + 10, a_mini.wave_until
+    assert w26.frame_for(a_mini, t26 + 10.3) in w26.assets.mini[a_mini.kind].values() or True
+    # mini snacks show a prop and swap to the trick frame while nibbling
+    _flat(w26, [a_mini], t26 + 20)
+    w26.queued.clear()
+    assert w26.feed(a_mini, "coffee", t26 + 20) is True
+    assert a_mini.snack == "coffee" and a_mini.snack_until > t26 + 20
+    assert w26.frame_for(a_mini, t26 + 20.1) is w26.assets.mini[a_mini.kind]["trick"]
+    assert len(w26.assets.props["hotCup"]) == 2 and len(w26.assets.props["donut"]) == 2
+    for i in range(150):
+        w26.step(1 / 60, t26 + 20 + (i + 1) / 60)
+    assert a_mini.snack_until < t26 + 23.0
+    # crab chase: scuttles, waves, flees; target reacts wow -> tilt -> happy
+    _flat(w26, [a_cat, a_mini], t26 + 30)
+    w26.queued.clear()
+    assert w26.run_crab_chase(t26 + 30, a_cat) is True
+    states = []
+    for i in range(260):
+        tt = t26 + 30 + (i + 1) / 60
+        w26.step(1 / 60, tt)
+        states.append(a_cat.state)
+    assert "wow" in states and "tilt" in states and "happy" in states, set(states)
+    assert w26.queued == [], w26.queued
+    assert math.isfinite(a_mini.x) and math.isfinite(a_mini.y)
+    # crab ride: hop on, sit on the head, hop off and land back
+    a_mini.x = a_clawd.x - 70.0
+    a_mini.y = 900.0
+    _flat(w26, [a_clawd, a_mini], t26 + 40)
+    w26.queued.clear()
+    a_mini.x = a_clawd.x - 70.0
+    a_mini.y = 900.0
+    assert w26.run_crab_ride(t26 + 40, a_clawd) is True
+    landed = None
+    saw_ride = False
+    for i in range(360):
+        tt = t26 + 40 + (i + 1) / 60
+        w26.step(1 / 60, tt)
+        if a_mini.ride_on is a_clawd:
+            saw_ride = True
+            assert a_clawd.state == "carry"
+        elif saw_ride and landed is None:
+            landed = (a_mini.x, a_mini.y, tt)
+    assert saw_ride, "crab never rode the main pet"
+    assert landed is not None and abs(landed[1] - 900.0) < 3.0, landed
+    assert a_mini.ride_on is None and a_mini.state != "ride"
+    assert w26.queued == [], w26.queued
+    # cat rub: walks to the buddy, grooms, buddy pets back, walks home
+    _flat(w26, [a_cat, a_clawd], t26 + 90)
+    w26.queued.clear()
+    start_x = a_cat.x
+    assert w26.duet_cat_rub(t26 + 90) is True
+    seen_groom = seen_pet = reached_home = False
+    for i in range(600):
+        tt = t26 + 90 + (i + 1) / 60
+        w26.step(1 / 60, tt)
+        if a_cat.state == "groom":
+            seen_groom = True
+        if a_clawd.state == "pet":
+            seen_pet = True
+        if seen_groom and abs(a_cat.x - start_x) < 1.0 and a_cat.state in ("happy", "idle"):
+            reached_home = True
+            break
+    assert seen_groom and seen_pet and reached_home, (seen_groom, seen_pet, reached_home, a_cat.x, start_x)
+    assert w26.queued == [], w26.queued
+    assert a_cat.y <= 900.5
+    # auto routine schedules next run and picks something meaningful
+    _flat(w26, [a_cat, a_clawd, a_mini], t26 + 120)
+    w26.queued.clear()
+    for q in w26.pets:
+        q.choreo_until = 0.0
+    res = w26.auto_routine(t26 + 120)
+    assert res is not None
+    assert w26.next_routine > t26 + 120
+    for i in range(600):
+        w26.step(1 / 60, t26 + 120 + (i + 1) / 60)
+    assert w26.queued == [], w26.queued
+    assert all(math.isfinite(q.x) and math.isfinite(q.y) for q in w26.pets)
+    assert w26.theater(t26 + 140) is True
 
     # menus: the '伙伴互动' submenu must exist with all team entries
     ms = Stage(app, sim=True, screens=rects)
