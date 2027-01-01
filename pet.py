@@ -572,6 +572,7 @@ class World:
             chosen = set(enabled)
             self.enabled = [k for k in ALL_KINDS if k in chosen]
         self.party_until = -10.0  # during "party" every contact is a real bump
+        self.queued: list[tuple[float, object]] = []  # delayed multi-beat actions
         # per-pair contact decision: once two pets start touching, roll bump vs
         # pass-by a single time and keep that choice until they separate
         self.side_choices = {}
@@ -1129,12 +1130,432 @@ class World:
                           random.uniform(-12, 12), -45, 0.8, 0.75)
         return True
 
+    # ---- team / menu interactions ------------------------------------------
+    def _schedule(self, at, fn):
+        self.queued.append((at, fn))
+
+    def _run_queued(self, now):
+        if not self.queued:
+            return
+        due = [q for q in self.queued if q[0] <= now]
+        if not due:
+            return
+        self.queued = [q for q in self.queued if q[0] > now]
+        for _, fn in sorted(due, key=lambda q: q[0]):
+            try:
+                fn(now)
+            except Exception:
+                pass
+
+    def _floor_for(self, x):
+        s = self.screen_at(x)
+        return s, s.y() + s.height()
+
+    def _perform(self, p, pose, dur, fx, now):
+        """Make p strike a show pose for a while (works while stacked too)."""
+        if p not in self.pets or p.dragging:
+            return False
+        if p.mini or pose not in self.assets.main[p.kind]:
+            pose = "happy"
+        p.jump_at = 0.0
+        p.state = pose
+        p.state_until = now + dur
+        p.then_state = "idle"
+        p.then_dur = random.uniform(0.4, 1.0)
+        if p.stacked_on is None:
+            p.vx = 0.0
+            p.vy = 0.0
+        p.anim_t = 0.0
+        p.action = pose
+        p.action_fx = fx or ""
+        p.next_action_fx = now + 0.25
+        p.awake_since = now
+        p.rot_deg = 0.0
+        p.mirror_pose = False
+        p.clip_until = 0.0
+        p.crush = 0.0
+        if fx:
+            self.spawn_fx(fx, p.x + random.uniform(-6, 6), p.top - 4,
+                          random.uniform(-12, 12), -45, 0.8, 0.75)
+        return True
+
+    def _hop(self, p, now, fx="spark", vy=None, vx=None):
+        """Small in-place hop (mini pets can use their trick pose while airborne)."""
+        if p not in self.pets or p.dragging:
+            return False
+        if p.stacked_on is not None:
+            return self._perform(p, "happy", 0.9, fx, now)
+        p.jump_at = 0.0
+        p.jump_pose = "spinHop"
+        p.vy = -random.uniform(260.0, 340.0) if vy is None else vy
+        p.vx = random.uniform(-70.0, 70.0) if vx is None else vx
+        p.facing = 1 if p.vx >= 0 else -1
+        p.state = "jump"
+        p.state_until = now + 6.0
+        p.then_state = None
+        p.action = "jump"
+        p.action_fx = fx or ""
+        p.next_action_fx = now + 0.15
+        p.awake_since = now
+        p.clip_until = 0.0
+        p.crush = 0.0
+        return True
+
+    def feed(self, p, item, now):
+        """Give p a donut or a coffee (pet menu). Mini crabs just get happy."""
+        if p not in self.pets or p.dragging:
+            return False
+        if p.mini:
+            p.state = "happy"
+            p.state_until = now + random.uniform(0.7, 1.1)
+            p.then_state = "idle"
+            p.then_dur = random.uniform(0.5, 1.1)
+            p.action = "happy"
+            p.action_fx = "heart"
+            p.next_action_fx = now + 0.2
+            p.awake_since = now
+            p.jump_at = 0.0
+            p.crush = 0.0
+            if p.stacked_on is None:
+                p.vx = 0.0
+                p.vy = 0.0
+            self.spawn_fx("heart", p.x + random.uniform(-5, 5), p.top - 6,
+                          random.uniform(-8, 8), -45, 0.9, 0.85)
+            return True
+        pose = "feedCoffee" if item == "coffee" else "feedDonut"
+        p.jump_at = 0.0
+        p.state = pose
+        p.state_until = now + 2.2
+        p.then_state = "idle"
+        p.then_dur = random.uniform(0.5, 1.0)
+        if p.stacked_on is None:
+            p.vx = 0.0
+            p.vy = 0.0
+        p.anim_t = 0.0
+        p.action = pose
+        p.action_fx = "heart"
+        p.next_action_fx = now + 0.35
+        p.awake_since = now
+        p.rot_deg = 0.0
+        p.mirror_pose = False
+        p.clip_until = 0.0
+        p.crush = 0.0
+        p.poke_count = 0
+        self.spawn_fx("heart", p.x + random.uniform(-6, 6), p.top - 4,
+                      random.uniform(-10, 10), -45, 0.9, 0.85)
+        return True
+
+    def toss(self, p, now):
+        """Launch p high in a spinning arc away from the screen centre."""
+        if p not in self.pets or p.dragging:
+            return False
+        for q in list(self.chain_members(p)):
+            if q is p:
+                continue
+            q.stacked_on = None
+            q.prev_y = q.y
+            q.stack_block_until = now + 0.4
+            q.vx = random.uniform(-150.0, 150.0)
+            q.vy = -random.uniform(180.0, 270.0)
+            q.state = "dangle"
+            q.state_until = now + 3.0
+            q.then_state = None
+            q.bal_rot = 0.0
+            q.rot_deg = 0.0
+            q.action = ""
+            self.spawn_fx("spark", q.x, q.top, random.uniform(-30, 30), -60, 0.5, 0.7)
+        p.stacked_on = None
+        p.prev_y = p.y
+        p.prev_x = p.x
+        p.stack_block_until = now + 0.9
+        p.jump_at = 0.0
+        p.jump_pose = "spinHop"
+        p.bal_rot = 0.0
+        p.rot_deg = 0.0
+        p.mirror_pose = False
+        p.clip_until = 0.0
+        p.crush = 0.0
+        p.then_state = None
+        s = self.screen_at(p.x)
+        cx = s.x() + s.width() / 2.0
+        direction = -1 if p.x >= cx else 1
+        p.facing = direction
+        p.vx = direction * random.uniform(170.0, 240.0)
+        p.vy = -random.uniform(540.0, 620.0) if not p.mini else -random.uniform(440.0, 520.0)
+        p.state = "jump"
+        p.state_until = now + 6.0
+        p.action = "jump"
+        p.action_fx = random.choice(("spark", "note"))
+        p.next_action_fx = now + 0.1
+        p.awake_since = now
+        p.squash = max(p.squash, 0.25)
+        p.squash_v = max(p.squash_v, 0.0)
+        self.spawn_fx("spark", p.x, p.y - 2.0, random.uniform(-40, 40), -70, 0.55, 0.85)
+        return True
+
+    def is_full_tower(self, pets=None):
+        pets = [q for q in (self.pets if pets is None else pets) if not q.dragging]
+        if len(pets) < 2:
+            return False
+        root = self.root_of(pets[0])
+        return all(self.root_of(q) is root for q in pets)
+
+    def team_interactions(self):
+        """List of team actions that would currently do something visible."""
+        pets = [q for q in self.pets if not q.dragging]
+        opts = []
+        if len(pets) >= 2 and not self.is_full_tower(pets):
+            opts.append("stack")
+        if any(q.stacked_on is not None for q in pets):
+            opts.append("unstack")
+        if pets:
+            opts.append("theater")
+        if any(q.kind == "cat" for q in pets):
+            opts.append("rainbow")
+        if any(q.state != "sleep" for q in pets):
+            opts.append("doze")
+        if any(q.state == "sleep" for q in pets):
+            opts.append("wake")
+        return opts
+
+    def stack_all(self, now, base=None):
+        """Build one tower of every active pet (clicked/root pet at the bottom)."""
+        pets = [q for q in self.pets if not q.dragging]
+        if len(pets) < 2 or self.is_full_tower(pets):
+            return False
+        if base is None or base not in pets:
+            base = pets[0]
+        base = self.root_of(base)
+        if base not in pets:
+            base = pets[0]
+        s, floor_y = self._floor_for(base.x)
+        for q in pets:
+            q.stacked_on = None
+            q.prev_y = q.y
+            q.stack_block_until = now + 0.6
+            q.bal_rot = 0.0
+            q.rot_deg = 0.0
+            q.crush = 0.0
+            q.jump_at = 0.0
+            q.vx = 0.0
+            q.vy = 0.0
+            q.action = ""
+        base.y = floor_y
+        base.state = "idle"
+        base.state_until = now + random.uniform(0.5, 1.0)
+        base.then_state = None
+        base.squash = 0.0
+        base.squash_v = 0.0
+        others = [q for q in pets if q is not base]
+        others.sort(key=lambda q: -MASS[q.kind])
+        top = base
+        for q in others:
+            q.x = top.x + random.uniform(-top.w * 0.4, top.w * 0.4)
+            self._stack(q, top, 0.0)
+            q.stack_until = now + random.uniform(5.0, 9.0)
+            top = q
+        for q in self.chain_members(base):
+            q.stack_until = max(q.stack_until, now + random.uniform(4.0, 8.0))
+        return True
+
+    def unstack_all(self, now):
+        """Bring everyone down and line them up on the floor."""
+        pets = [q for q in self.pets if not q.dragging]
+        if not pets:
+            return False
+        for q in self.pets:
+            q.stacked_on = None
+            q.prev_y = q.y
+            q.stack_block_until = now + 0.5
+            q.bal_rot = 0.0
+            q.rot_deg = 0.0
+            q.mirror_pose = False
+            q.crush = 0.0
+            q.vx = 0.0
+            q.vy = 0.0
+            q.jump_at = 0.0
+            q.action = ""
+            q.state = "idle"
+            q.state_until = now + random.uniform(0.4, 1.1)
+            q.then_state = None
+            q.squash = 0.0
+            q.squash_v = 0.0
+        target = self.anchor_x if (self.anchor_enabled and self.anchor_x is not None) \
+            else self.screens[0].x() + self.screens[0].width() / 2.0
+        s, floor_y = self._floor_for(target)
+        cx = s.x() + s.width() / 2.0
+        if self.anchor_enabled and self.anchor_x is not None and s.x() <= self.anchor_x <= s.x() + s.width():
+            cx = self.anchor_x
+        pets.sort(key=lambda q: q.x)
+        left_bound = s.x() + 6.0
+        right_bound = s.x() + s.width() - 6.0
+        widths = [q.w for q in pets]
+        total_w = sum(2 * w for w in widths)
+        gap = 14.0 if len(pets) <= 1 else min(40.0, max(0.0, (right_bound - left_bound - total_w) / (len(pets) - 1)))
+        span = total_w + gap * (len(pets) - 1)
+        span = min(span, right_bound - left_bound)
+        if total_w > right_bound - left_bound:
+            gap = 0.0
+            span = right_bound - left_bound
+        x = max(left_bound, min(right_bound - span, cx - span / 2.0)) if span > 0 else cx
+        x += widths[0]
+        for i, q in enumerate(pets):
+            q.x = max(left_bound + q.w, min(right_bound - q.w, x))
+            q.y = floor_y
+            q.prev_y = q.y
+            q.prev_x = q.x
+            q.facing = random.choice((-1, 1))
+            q.state = "idle"
+            q.state_until = now + random.uniform(0.5, 1.4)
+            q.then_state = None
+            if i + 1 < len(pets):
+                x += widths[i] / 2.0 + gap + widths[i + 1] / 2.0
+        return True
+
+    def reset_home(self, now):
+        return self.unstack_all(now)
+
+    def doze(self, now, seconds=3600.0):
+        """Put every active pet to sleep for a long while (until woken)."""
+        pets = [q for q in self.pets if not q.dragging]
+        if not pets:
+            return False
+        for q in pets:
+            q.state = "sleep"
+            q.state_until = now + seconds
+            q.then_state = None
+            q.jump_at = 0.0
+            q.clip_until = 0.0
+            q.action = ""
+            q.rot_deg = 0.0
+            q.mirror_pose = False
+            q.awake_since = now - 30.0
+            if q.stacked_on is None:
+                q.vx = 0.0
+            self.spawn_fx("z1", q.x + random.uniform(-8, 8), q.top - 6,
+                          random.uniform(-6, 6), -32, 1.1, 0.8)
+        return True
+
+    def wake(self, now):
+        """Wake every sleeping pet (and let them hop off stacks later)."""
+        woke = False
+        for q in self.pets:
+            if q.dragging or q.state != "sleep":
+                continue
+            q.state = "happy"
+            q.state_until = now + 0.5
+            q.then_state = "idle"
+            q.then_dur = random.uniform(0.5, 1.0)
+            q.action = ""
+            q.awake_since = now
+            q.vx = 0.0
+            q.vy = 0.0
+            self.spawn_fx("heart", q.x + random.uniform(-6, 6), q.top - 4,
+                          random.uniform(-10, 10), -45, 0.85, 0.75)
+            woke = True
+        return woke
+
+    def rainbow(self, now, p=None):
+        """Trigger the cat's rainbow-coat moment (random event in the plugin)."""
+        cat = None
+        if p is not None and p in self.pets and p.kind == "cat" and not p.dragging:
+            cat = p
+        if cat is None:
+            cats = [q for q in self.pets if q.kind == "cat" and not q.dragging]
+            if not cats:
+                return False
+            cat = cats[0]
+        cat.rainbow_until = now + RAINBOW_SECONDS
+        cat.clip_pose = "spinHop"
+        cat.clip_until = now + 1.25
+        cat.anim_t = 0.0
+        cat.action = "spinHop"
+        cat.action_fx = "spark"
+        cat.next_action_fx = now + 0.2
+        cat.awake_since = now
+        if cat.state == "sleep":
+            cat.state = "happy"
+            cat.state_until = now + 0.5
+            cat.then_state = "idle"
+            cat.then_dur = 0.6
+            cat.vx = 0.0
+        self.spawn_chroma_burst(cat.x, cat.y - 16.0, 12, False)
+        return True
+
+    def theater(self, now):
+        """A two-beat little show: every pet performs its own routine."""
+        actors = [q for q in self.pets if not q.dragging]
+        if not actors:
+            return False
+        # kind -> (beat 1 pose, beat 1 fx, beat 2 pose, beat 2 fx)
+        beats = {
+            "clawd": ("cheerSticks", "note", "wave", "heart"),
+            "cat": ("catStretch", "tilde", "groom", None),
+            "dragon": ("dragonFlame", "spark", "salute", "spark"),
+            "whale": ("whaleSpout", "heart", "wave", "heart"),
+            "cowboy": ("happy", "note", "jump", "spark"),
+            "shades": ("happy", "note", "jump", "spark"),
+            "wizard": ("happy", "note", "jump", "spark"),
+        }
+        for q in actors:
+            b1, fx1 = beats.get(q.kind, beats["clawd"])[0:2]
+            if q.mini:
+                self._hop(q, now, fx1 or "note")
+            else:
+                self._perform(q, b1, 1.8, fx1, now)
+        cx = sum(q.x for q in actors) / len(actors)
+        floor_y = self._floor_for(cx)[1]
+        self.spawn_fx("note", cx, floor_y - 130.0, 0.0, -40.0, 0.9, 0.9)
+        self.stats["shows"] += 1
+
+        def beat2(t):
+            for q in actors:
+                if q not in self.pets or q.dragging:
+                    continue
+                b2, fx2 = beats.get(q.kind, beats["clawd"])[2:4]
+                if q.mini or b2 == "jump":
+                    self._hop(q, t, fx2 or "spark")
+                else:
+                    self._perform(q, b2, 1.3, fx2, t)
+            self.spawn_fx("heart", cx, floor_y - 140.0, 0.0, -45.0, 1.0, 0.9)
+
+        self._schedule(now + 2.1, beat2)
+        return True
+
+    def random_interaction(self, now, p=None):
+        """Pick a random team routine that currently applies, else poke."""
+        opts = self.team_interactions()
+        if not opts:
+            if p is not None and p in self.pets and not p.dragging:
+                self.poke(p, now)
+                return "poke"
+            pets = [q for q in self.pets if not q.dragging]
+            if not pets:
+                return None
+            self.poke(random.choice(pets), now)
+            return "poke"
+        choice = random.choice(opts)
+        if choice == "stack":
+            self.stack_all(now, p)
+        elif choice == "unstack":
+            self.unstack_all(now)
+        elif choice == "theater":
+            self.theater(now)
+        elif choice == "rainbow":
+            self.rainbow(now, p)
+        elif choice == "doze":
+            self.doze(now)
+        elif choice == "wake":
+            self.wake(now)
+        return choice
+
     # ---- physics step ----
     def step(self, dt, now):
         dt = min(max(dt, 0.0), 0.05)
         if dt <= 0:
             return
         self.now = now
+        self._run_queued(now)
         pets = self.pets
         for p in pets:
             p.prev_y = p.y
@@ -2138,7 +2559,7 @@ class Stage(QWidget):
             self.set_click_through(False)
             ev.accept()
         elif ev.button() == Qt.RightButton:
-            self.open_menu(g)
+            self.open_pet_menu(p, g)
 
     def _begin_drag(self, p, g):
         now = time.monotonic()
@@ -2286,10 +2707,108 @@ class Stage(QWidget):
         sub.addAction(wa)
         return sub
 
+    def _menu_do(self, fn):
+        """Run a menu-triggered interaction and repaint right away."""
+        now = time.monotonic()
+        try:
+            fn(now)
+        except Exception:
+            log_error()
+        self._last_sig = None
+        self._update_dirty_region(now)
+
+    def build_interaction_menu(self, menu, p=None):
+        """'伙伴互动' submenu shared by pet, global and tray menus."""
+        w = self.world
+        sub = menu.addMenu("伙伴互动")
+        pets = [q for q in w.pets if not q.dragging]
+        act_rand = sub.addAction("随机互动")
+        act_rand.setEnabled(bool(pets))
+        act_rand.triggered.connect(
+            lambda *_: self._menu_do(lambda t: w.random_interaction(t, p)))
+        sub.addSeparator()
+        act_stack = sub.addAction("叠叠乐")
+        act_stack.setEnabled(len(pets) >= 2 and not w.is_full_tower(pets))
+        act_stack.triggered.connect(
+            lambda *_: self._menu_do(lambda t: w.stack_all(t, p)))
+        act_unstack = sub.addAction("落地集合")
+        act_unstack.setEnabled(bool(pets))
+        act_unstack.triggered.connect(
+            lambda *_: self._menu_do(lambda t: w.unstack_all(t)))
+        act_theater = sub.addAction("伙伴小剧场")
+        act_theater.setEnabled(bool(pets))
+        act_theater.triggered.connect(
+            lambda *_: self._menu_do(lambda t: w.theater(t)))
+        act_rainbow = sub.addAction("彩虹彩蛋")
+        act_rainbow.setEnabled(any(q.kind == "cat" for q in pets))
+        act_rainbow.triggered.connect(
+            lambda *_: self._menu_do(
+                lambda t: w.rainbow(t, p if (p is not None and p.kind == "cat") else None)))
+        act_doze = sub.addAction("一起打盹")
+        act_doze.setEnabled(any(q.state != "sleep" for q in pets))
+        act_doze.triggered.connect(
+            lambda *_: self._menu_do(lambda t: w.doze(t)))
+        act_wake2 = sub.addAction("醒醒啦")
+        act_wake2.setEnabled(any(q.state == "sleep" for q in pets))
+        act_wake2.triggered.connect(
+            lambda *_: self._menu_do(lambda t: w.wake(t)))
+        sub.addSeparator()
+        act_home = sub.addAction("重置默认布局")
+        act_home.setEnabled(bool(pets))
+        act_home.triggered.connect(
+            lambda *_: self._menu_do(lambda t: w.unstack_all(t)))
+        return sub
+
+    def wake_all(self):
+        now = time.monotonic()
+        for p in self.world.pets:
+            if p.stacked_on:
+                continue
+            p.state = "happy"
+            p.state_until = now + 0.5
+            p.then_state = "idle"
+            p.then_dur = 1.0
+            p.awake_since = now
+            p.action = ""
+        if self.world.pets:
+            self.world.spawn_fx("heart", self.world.pets[0].x,
+                                self.world.pets[0].top - 6, 0, -50, 1.0, 0.9)
+        self._last_sig = None
+
+    def open_pet_menu(self, p, global_pos):
+        """Right-click menu for one pet: direct care plus team actions."""
+        menu = QMenu(self)
+        act_donut = menu.addAction("喂甜甜圈")
+        act_coffee = menu.addAction("喝咖啡")
+        act_toss = menu.addAction("抛起来")
+        menu.addSeparator()
+        self.build_interaction_menu(menu, p)
+        menu.addSeparator()
+        self.build_pet_menu(menu)
+        self.build_anchor_menu(menu)
+        self.build_fullscreen_action(menu)
+        act_wake = menu.addAction("全部唤醒")
+        act_party = menu.addAction("来点碰撞！")
+        menu.addSeparator()
+        act_quit = menu.addAction("退出")
+        act = menu.exec(global_pos)
+        if act is act_donut:
+            self._menu_do(lambda t: self.world.feed(p, "donut", t))
+        elif act is act_coffee:
+            self._menu_do(lambda t: self.world.feed(p, "coffee", t))
+        elif act is act_toss:
+            self._menu_do(lambda t: self.world.toss(p, t))
+        elif act is act_wake:
+            self.wake_all()
+            self._update_dirty_region()
+        elif act is act_party:
+            self.party()
+
     def open_menu(self, global_pos):
         menu = QMenu(self)
         act_wake = menu.addAction("全部唤醒")
         act_party = menu.addAction("来点碰撞！")
+        self.build_interaction_menu(menu)
         self.build_pet_menu(menu)
         self.build_anchor_menu(menu)
         self.build_fullscreen_action(menu)
@@ -2299,18 +2818,8 @@ class Stage(QWidget):
         if act is act_quit:
             self.app.quit()
         elif act is act_wake:
-            now = time.monotonic()
-            for p in self.world.pets:
-                if p.stacked_on:
-                    continue
-                p.state = "happy"
-                p.state_until = now + 0.5
-                p.then_state = "idle"
-                p.then_dur = 1.0
-                p.awake_since = now
-            if self.world.pets:
-                self.world.spawn_fx("heart", self.world.pets[0].x,
-                                    self.world.pets[0].top - 6, 0, -50, 1.0, 0.9)
+            self.wake_all()
+            self._update_dirty_region()
         elif act is act_party:
             self.party()
 
@@ -2354,6 +2863,7 @@ def make_tray(app: QApplication, stage: Stage):
     tray.setToolTip("Pixel Desktop Pet")
     menu = QMenu()
     act_party = menu.addAction("来点碰撞！")
+    stage.build_interaction_menu(menu)
     stage.build_pet_menu(menu)
     stage.build_anchor_menu(menu)
     stage._fs_action = stage.build_fullscreen_action(menu)
@@ -3019,6 +3529,145 @@ def selftest():
         assert stage._anchor_pixmap() is stage.assets.props.get(auto_key)
     finally:
         stage.set_anchor_prop(prev_prop)
+
+    # ---- per-pet right-click interactions (v1.8.0) --------------------
+    def _flat(w, plist, now):
+        w.pets = list(plist)
+        for i, q in enumerate(w.pets):
+            q.dragging = False
+            q.stacked_on = None
+            q.vx = q.vy = 0.0
+            q.state = "idle"
+            q.state_until = now + 100.0
+            q.then_state = None
+            q.jump_at = 0.0
+            q.crush = 0.0
+            q.clip_until = 0.0
+            q.bal_rot = q.rot_deg = 0.0
+            q.x = 300.0 + 150.0 * i
+            q.y = 900.0
+        w.step(1 / 60, now)
+
+    w19 = World(world.assets, rects, now)
+    f_main = next(q for q in w19.pets if q.kind == "cat")
+    f_mini = next(q for q in w19.pets if q.kind == "shades")
+    _flat(w19, [f_main, f_mini], now + 0.01)
+    now += 0.02
+    assert w19.feed(f_main, "donut", now) is True and f_main.state == "feedDonut"
+    assert w19.frame_for(f_main, now) is not None
+    assert w19.feed(f_main, "coffee", now) is True and f_main.state == "feedCoffee"
+    assert w19.feed(f_mini, "donut", now) is True and f_mini.state == "happy"
+    ghost = Pet("cat", 100.0, 900.0, world.assets)
+    assert w19.feed(ghost, "donut", now) is False
+    # feeding poses expire on their timer (mini first, main after 2.2 s)
+    for i in range(70):
+        w19.step(1 / 60, now + (i + 1) / 60)
+    assert f_mini.state == "idle", f_mini.state
+    for i in range(100):
+        w19.step(1 / 60, now + 1.2 + (i + 1) / 60)
+    assert f_main.state not in ("feedDonut", "feedCoffee"), f_main.state
+
+    w20 = World(world.assets, rects, now)
+    t_base, t_top = w20.pets[0], w20.pets[1]
+    _flat(w20, [t_base, t_top], now + 0.01)
+    t_base.x, t_base.y = 800.0, 900.0
+    t_top.stacked_on = t_base
+    t_top.rel_x = 0.0
+    t_top.x, t_top.y = 800.0, t_base.top
+    t0 = now + 0.1
+    assert w20.toss(t_top, t0) is True
+    assert t_top.stacked_on is None
+    assert t_top.state == "jump" and t_top.vy < -300.0, t_top.snapshot()
+    y0 = t_top.y
+    for i in range(8):
+        w20.step(1 / 60, t0 + (i + 1) / 60)
+    assert t_top.y < y0 - 20.0, (t_top.y, y0)
+    assert w20.toss(ghost, t0) is False
+
+    w21 = World(world.assets, rects, now)
+    d_pets = w21.pets[:2]
+    _flat(w21, d_pets, now + 0.01)
+    now += 0.1
+    assert w21.doze(now) is True
+    assert all(q.state == "sleep" for q in w21.pets)
+    opts = w21.team_interactions()
+    assert "wake" in opts and "doze" not in opts, opts
+    assert w21.wake(now) is True
+    assert all(q.state == "happy" for q in w21.pets)
+
+    w22 = World(world.assets, rects, now)
+    s_pets = w22.pets[:3]
+    _flat(w22, s_pets, now + 0.01)
+    now += 0.2
+    assert w22.stack_all(now) is True
+    roots = [q for q in s_pets if q.stacked_on is None]
+    assert len(roots) == 1, roots
+    assert len(w22.chain_members(roots[0])) == 3
+    assert w22.is_full_tower()
+    assert w22.stack_all(now) is False
+    opts = w22.team_interactions()
+    assert "stack" not in opts and "unstack" in opts, opts
+    assert w22.unstack_all(now) is True
+    assert all(q.stacked_on is None and abs(q.y - 900.0) < 0.01 for q in s_pets), s_pets
+    row = sorted(s_pets, key=lambda q: q.x)
+    for left, right in zip(row, row[1:]):
+        assert right.x - left.x >= (left.w + right.w) / 2.0 + 0.5, \
+            ([(q.kind, q.x, q.w) for q in row],)
+    assert not w22.is_full_tower()
+    assert w22.reset_home(now) is True
+    # stack position must stay on the floor, not hover at the previous height
+    assert all(abs(q.y - 900.0) < 0.01 for q in s_pets)
+
+    w23 = World(world.assets, rects, now)
+    cat_p = next(q for q in w23.pets if q.kind == "cat")
+    _flat(w23, [cat_p], now + 0.01)
+    now += 0.2
+    cat_p.rainbow_until = 0.0
+    assert w23.rainbow(now) is True
+    assert cat_p.rainbow_until > now + RAINBOW_SECONDS - 0.05
+    assert cat_p.clip_pose == "spinHop" and cat_p.clip_until > now
+    assert w23.rainbow(now) is True
+    # a non-cat pet in a cat-only check: no cat -> False
+    w23.pets = [p for p in w23.pets if p.kind != "cat"]
+    assert w23.rainbow(now) is False
+
+    w24 = World(world.assets, rects, now)
+    acts = w24.pets[:3]
+    _flat(w24, acts, now + 0.01)
+    now += 0.2
+    assert w24.theater(now) is True
+    assert any(q.state != "idle" for q in acts)
+    # second beat fires ~2.1 s later
+    for i in range(140):
+        w24.step(1 / 60, now + (i + 1) / 60)
+    assert w24.queued == []
+    for i in range(180):
+        w24.step(1 / 60, now + 2.4 + (i + 1) / 60)
+    assert all(math.isfinite(q.x) and math.isfinite(q.y) for q in acts)
+
+    w25 = World(world.assets, rects, now)
+    r_pet = w25.pets[0]
+    _flat(w25, [r_pet], now + 0.01)
+    res = w25.random_interaction(now + 0.1)
+    assert res is not None, res
+    assert w25.team_interactions()
+
+    # menus: the '伙伴互动' submenu must exist with all team entries
+    ms = Stage(app, sim=True, screens=rects)
+    try:
+        mp = ms.world.pets[0]
+        m = QMenu(ms)
+        ms.build_interaction_menu(m, mp)
+        sub_act = next((a for a in m.actions() if a.text() == "伙伴互动"), None)
+        assert sub_act is not None
+        sub = sub_act.menu()
+        items = [a.text() for a in sub.actions() if a.text()]
+        for want in ("随机互动", "叠叠乐", "落地集合", "伙伴小剧场",
+                     "彩虹彩蛋", "一起打盹", "醒醒啦", "重置默认布局"):
+            assert want in items, (want, items)
+    finally:
+        ms.timer.stop()
+        ms.close()
 
     msg = f"selftest OK {world.stats} pets: {[p.kind for p in world.pets]}"
     try:
